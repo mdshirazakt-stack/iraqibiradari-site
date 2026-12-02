@@ -120,21 +120,18 @@ function formHtml(v, priv, mode, admin) {
   const rels = (v.relations && v.relations.length) ? v.relations : [{}];
   const contacts = (priv.contacts && priv.contacts.length) ? priv.contacts : [{}];
   const leaves = v.leaves_from_kind || 'none';
+  // Older notices kept the title separately; show it as part of the name.
+  const hon = v.honorific || '';
+  const fullName = hon && !String(v.name || '').toLowerCase().startsWith(hon.toLowerCase()) ? `${hon} ${v.name || ''}` : (v.name || '');
   return `
   <form data-obit-form class="grid gap-6" novalidate>
     ${admin ? `<p class="border-l-4 border-archive-gold bg-archive-paper p-4 text-sm leading-6 text-archive-ink"><strong>Editing as admin.</strong> The street address and condolence phone numbers are never stored on the website, so those boxes are empty. The poster’s own details stay as they are.</p>` : ''}
     <fieldset class="${CARD}">
       <legend class="${LEGEND} px-1">About the person</legend>
-      <div class="grid gap-4 sm:grid-cols-[140px_1fr]">
-        <label class="${LABEL}">Title
-          <input name="honorific" list="obit-titles" maxlength="20" class="${INPUT}" placeholder="Haji, Begum, Dr…" value="${esc(v.honorific || '')}"/>
-          <datalist id="obit-titles"><option>Haji</option><option>Hafiz</option><option>Maulana</option><option>Dr.</option><option>Begum</option><option>Janab</option><option>Mohtarma</option></datalist>
-        </label>
-        <label class="${LABEL}">Full name *
-          <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Shahzad Ahmed" value="${esc(v.name || '')}"/>
-        </label>
-      </div>
-      <p class="${HINT} -mt-2">Only the person’s own name here. Add “son of”, “wife of” and so on under Family below. If the family does not wish to share a woman’s name, write for example “Wife of Abdul Qadir” and leave that line out of Family.</p>
+      <label class="${LABEL}">Full name with Title *
+        <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Haji Shahzad Ahmed" value="${esc(fullName)}"/>
+      </label>
+      <p class="${HINT} -mt-2">Write the title with the name if there is one, such as Begum, Haji or Dr. Add “son of”, “wife of” and so on under Family below, not here. If the family does not wish to share a woman’s name, write for example “Wife of Abdul Qadir” and leave that line out of Family.</p>
       <div class="flex flex-wrap items-center gap-5 text-sm font-bold text-archive-muted">
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
@@ -182,7 +179,7 @@ function formHtml(v, priv, mode, admin) {
         </div>
       </div>
 
-      <label class="${LABEL}">Add Masjid Name for Janaza Namaaz <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
+      <label class="${LABEL}">Add Masjid for namaz-e-janaza <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
         <input name="janaza_place" maxlength="120" class="${INPUT}" placeholder="e.g. Sola Aana Masjid" value="${esc(v.janaza_place || '')}"/>
       </label>
 
@@ -247,7 +244,7 @@ function collect(root) {
   }).filter(c => c.name || c.number);
   const kind = f.elements.leaves_kind.value;
   const pub = {
-    honorific: val('honorific'), name: val('name'), gender: f.elements.gender.value || '',
+    honorific: '', name: val('name'), gender: f.elements.gender.value || '',
     relations, city: val('city'), residence_area: val('residence_area'), native_place: val('native_place'),
     passed_on: val('passed_on'), janaza_date: val('janaza_date'),
     janaza_place: val('janaza_place'), janaza_timing: val('janaza_timing'),

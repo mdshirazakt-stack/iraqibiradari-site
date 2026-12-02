@@ -55,6 +55,9 @@ export function dayMonth(s) {
 
 const clean = (v) => String(v ?? '').trim();
 
+// A name that already starts with a title needs no "janab" / "mohtarma" before it.
+const TITLED = /^(al-?haa?j|haa?ji|hajjah|hajjan|hafiz|maulana|moulana|molana|mufti|qari|dr|doctor|prof|professor|er|adv|advocate|begum|janab|mohtarma|mr|mrs|ms)\b/i;
+
 // ── Relations (free text: "wife of" + "Late Abdul Qadir") ────────────────
 const LATE = /^late\s+/i;
 
@@ -191,7 +194,7 @@ function romanUrdu(o, priv, url) {
   const today = todayIst();
   const female = o.gender === 'female';
   const verb = female ? 'theein' : 'the';
-  const hon  = clean(o.honorific) || (female ? 'mohtarma' : 'janab');
+  const hon  = clean(o.honorific) || (TITLED.test(clean(o.name)) ? '' : female ? 'mohtarma' : 'janab');
   const rels = familyOf(o).map(r => {
     const [particle, noun] = ruRelation(relLabel(r), female);
     const n = clean(r.name);
@@ -202,7 +205,7 @@ function romanUrdu(o, priv, url) {
   const live = area ? `${rels ? ' aur' : ' jo'} ${area} me ${female ? 'rahti theein' : 'rahte the'}` : '';
   const marhoom = female ? 'Marhooma' : 'Marhoom';
   const u = unnamedAs(o.name);
-  let who = `${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'}`;
+  let who = `${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'}`.trim();
   if (u) {
     const [particle, noun] = ruRelation(u.label, female);
     who = `${LATE.test(u.name) ? 'marhoom ' : ''}${u.name.replace(LATE, '')} ${particle} ${noun}`;
@@ -285,10 +288,10 @@ function hindi(o, priv, url) {
   const female = o.gender === 'female';
   const verb = female ? 'थीं' : 'थे';
   const marhoom = female ? 'मरहूमा' : 'मरहूम';
-  const hon = clean(o.honorific) || (female ? 'मोहतरमा' : 'जनाब');
+  const hon = clean(o.honorific) || (TITLED.test(clean(o.name)) ? '' : female ? 'मोहतरमा' : 'जनाब');
 
   const u = unnamedAs(o.name);
-  let who = `${hon} ${clean(o.name)} ${female ? 'साहिबा' : 'साहब'}`;
+  let who = `${hon} ${clean(o.name)} ${female ? 'साहिबा' : 'साहब'}`.trim();
   if (u) {
     const [particle, noun] = ruRelation(u.label, female);
     who = `${LATE.test(u.name) ? 'मरहूम ' : ''}${u.name.replace(LATE, '')} ${particle === 'ki' ? 'की' : 'के'} ${HI_NOUN[noun] || noun}`;
