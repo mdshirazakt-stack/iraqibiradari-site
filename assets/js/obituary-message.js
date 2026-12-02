@@ -139,6 +139,9 @@ function leavesEn(o, priv) {
   return `The Janaaza will leave from ${from}${clean(o.leaves_from_time) ? ` at ${clean(o.leaves_from_time)}` : ''}.`;
 }
 
+/** "1:20 PM" (as opposed to "after Zohar Namaaz"). */
+const isClock = (t) => /^\d{1,2}([:.]\d{2})?(\s*([ap]\.?\s?m\.?|baje|o'?clock))?$/i.test(clean(t));
+
 function janazaEn(o, today) {
   const date = o.janaza_date;
   if (!date && !clean(o.janaza_place) && !clean(o.janaza_timing)) return '';
@@ -150,7 +153,7 @@ function janazaEn(o, today) {
   let s = 'Janaaza Namaaz will be performed';
   if (dateWord) s += ` ${dateWord}`;
   if (clean(o.janaza_place)) s += ` at ${clean(o.janaza_place)}`;
-  if (clean(o.janaza_timing)) s += ` ${clean(o.janaza_timing)}`;
+  if (clean(o.janaza_timing)) s += ` ${isClock(o.janaza_timing) ? 'at ' : ''}${clean(o.janaza_timing)}`;
   if (clean(o.burial_text)) s += ` and the subsequent Tadfeen will be done ${clean(o.burial_text)}`;
   return `${s}.`;
 }
@@ -234,7 +237,7 @@ function romanUrdu(o, priv, url) {
     let s = `${leaves}namaz-e-janaza inshallah`;
     if (dateWord) s += ` ${dateWord}`;
     if (clean(o.janaza_place)) s += ` ${clean(o.janaza_place)} me`;
-    if (clean(o.janaza_timing)) s += ` ${timingRu(o.janaza_timing)}`;
+    if (clean(o.janaza_timing)) s += ` ${timingRu(o.janaza_timing)}${isClock(o.janaza_timing) ? ' pe' : ''}`;
     s += ' hogi';
     const burial = clean(o.burial_text);
     if (burial) s += ` aur tadfeen ${RU_BURIAL[burial.toLowerCase()] || burial} hogi`;
@@ -325,7 +328,7 @@ function hindi(o, priv, url) {
     let s = `${leaves}नमाज़-ए-जनाज़ा इंशाअल्लाह`;
     if (dateWord) s += ` ${dateWord}`;
     if (clean(o.janaza_place)) s += ` ${clean(o.janaza_place)} में`;
-    if (clean(o.janaza_timing)) s += ` ${timingHi(o.janaza_timing)}`;
+    if (clean(o.janaza_timing)) s += ` ${timingHi(o.janaza_timing)}${isClock(o.janaza_timing) ? ' पर' : ''}`;
     s += ' होगी';
     const burial = clean(o.burial_text);
     if (burial) s += ` और तदफ़ीन ${HI_BURIAL[burial.toLowerCase()] || burial} होगी`;

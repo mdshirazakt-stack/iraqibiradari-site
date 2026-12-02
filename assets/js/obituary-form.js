@@ -6,7 +6,7 @@
 
 import { rpc, clientId, esc } from './rpc.js';
 import { createSupabaseClient, withTimeout } from './supabase-config.js';
-import { buildMessage, whatsappLink, todayIst, addDays, weekdayName, isFriday, relationPhrase } from './obituary-message.js';
+import { buildMessage, whatsappLink, todayIst, addDays, weekdayName, isFriday, shortDate, relationPhrase } from './obituary-message.js';
 
 const TOKENS_KEY  = 'ib_obit_tokens';    // { [id]: editToken }   (this device only)
 const PRIVATE_KEY = 'ib_obit_private';   // { [id]: {address, contacts} }   (this device only)
@@ -179,7 +179,7 @@ function formHtml(v, priv, mode, admin) {
         </div>
       </div>
 
-      <label class="${LABEL}">Add Masjid for namaz-e-janaza <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
+      <label class="${LABEL}">Masjid Name for namaz-e-janaza <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
         <input name="janaza_place" maxlength="120" class="${INPUT}" placeholder="e.g. Sola Aana Masjid" value="${esc(v.janaza_place || '')}"/>
       </label>
 
@@ -191,12 +191,12 @@ function formHtml(v, priv, mode, admin) {
       <div class="grid gap-3">
         <p class="${SUB}">Janaza Namaaz time</p>
         <div class="flex flex-wrap items-center gap-3">
-          <input name="janaza_date" type="date" class="${INPUT} w-auto" aria-label="Janaza date" value="${esc(v.janaza_date || '')}"/>
-          <span data-weekday-janaza class="text-xs font-bold text-archive-gold"></span>
+          <input name="janaza_date" type="hidden" value="${esc(v.janaza_date || '')}"/>
           <button type="button" data-date-quick="0" class="${CHIP}">Today</button>
           <button type="button" data-date-quick="1" class="${CHIP}">Tomorrow</button>
+          <span data-weekday-janaza class="text-xs font-bold text-archive-gold"></span>
         </div>
-        <input name="janaza_timing" maxlength="120" class="${INPUT}" placeholder="e.g. after Zohar Namaaz (Jamaat time 1:30 PM)" aria-label="Janaza Namaaz timing" value="${esc(v.janaza_timing || '')}"/>
+        <input name="janaza_timing" maxlength="120" class="${INPUT}" placeholder="e.g. 01:20 PM or after Zohar Namaaz" aria-label="Janaza Namaaz time" value="${esc(v.janaza_timing || '')}"/>
         <span data-timing-chips class="flex flex-wrap gap-2"></span>
       </div>
     </fieldset>
@@ -280,8 +280,8 @@ function warningsFor(form, pub) {
   if (m && pub.relations.length) out.push('“Full name” includes a family relation and you have also filled Family, so it may appear twice. Keep only the person’s name in “Full name”.');
   else if (m && m.index > 0) out.push('“Full name” should have only the person’s name. Move the family details to Family.');
   if (pub.relations.some(r => REL_WORDS.test(r.name))) out.push('A Family line holds more than one relation. Put each one on its own line using “+ Add another”: for example “son of” + “Late Kabir Ahmed”, then “brother of” + “Irshad”.');
+  if (pub.janaza_date && pub.passed_on && pub.janaza_date < pub.passed_on) out.push('The janaza day is before the date of passing.');
   if (NOT_A_PLACE.test(pub.janaza_place)) out.push('The masjid name box mentions a time or burial. Keep only the masjid or place name there; burial and time have their own boxes.');
-  if (pub.janaza_date && pub.passed_on && pub.janaza_date < pub.passed_on) out.push('The janaza date is before the date of passing.');
   const full = [...form.querySelectorAll('input[maxlength]:not([type="tel"]), textarea[maxlength]')]
     .some(el => el.maxLength > 0 && el.value.length >= el.maxLength);
   if (full) out.push('One of the boxes is completely full, so the end of the text may be cut off. Please check the message below.');
@@ -322,10 +322,17 @@ function wireForm(root) {
   const refreshDates = () => {
     const p = f.elements.passed_on.value, j = f.elements.janaza_date.value;
     root.querySelector('[data-weekday-passed]').textContent = p ? weekdayName(p) : '';
-    root.querySelector('[data-weekday-janaza]').textContent = j ? weekdayName(j) : '';
     // "after Jumma Namaaz" only makes sense on a Friday.
     const chips = [...TIMING_CHIPS];
-    if (isFriday(j)) chips.unshift('after Jumma Namaaz');
+    const today = todayIst(), tomorrow = addDays(today, 1);
+    if (j ? isFriday(j) : (isFriday(today) || isFriday(tomorrow))) chips.unshift('after Jumma Namaaz');
+    // Optional day: highlight Today / Tomorrow, or name a day saved earlier.
+    root.querySelectorAll('[data-date-quick]').forEach(b => {
+      const on = !!j && j === addDays(today, Number(b.dataset.dateQuick));
+      b.style.cssText = on ? 'background:#173f31;color:#fbf7ed;border-color:#173f31' : '';
+      b.setAttribute('aria-pressed', String(on));
+    });
+    root.querySelector('[data-weekday-janaza]').textContent = j ? `${weekdayName(j)} ${shortDate(j)}` : '';
     root.querySelector('[data-timing-chips]').innerHTML =
       chips.map(c => `<button type="button" data-timing-chip="${esc(c)}" class="${CHIP}">${c.replace('after ', 'After ')}</button>`).join('');
   };
@@ -364,7 +371,9 @@ function wireForm(root) {
         if (sel === '[data-rel-row]') showOther(row);
       }
     } else if (t.matches('[data-date-quick]')) {
-      f.elements.janaza_date.value = addDays(todayIst(), Number(t.dataset.dateQuick));
+      // Press again to clear.
+      const day = addDays(todayIst(), Number(t.dataset.dateQuick));
+      f.elements.janaza_date.value = f.elements.janaza_date.value === day ? '' : day;
       refreshDates();
     } else if (t.matches('[data-timing-chip]')) {
       f.elements.janaza_timing.value = t.dataset.timingChip;
