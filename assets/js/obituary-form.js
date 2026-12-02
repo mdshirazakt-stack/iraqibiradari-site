@@ -101,7 +101,7 @@ function formHtml(v, priv, mode, admin) {
       </div>
       <div class="grid gap-2">
         <p class="${SUB}">Family</p>
-        <p class="${HINT}">Write it as you would say it. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). Put “Late” before the name if the person has passed away.</p>
+        <p class="${HINT}"><strong>One relation on each line.</strong> Write it as you would say it. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). Put “Late” before the name if the person has passed away.</p>
         <div data-rel-rows class="grid gap-2">${rels.map((r, i) => relRowHtml(r, i)).join('')}</div>
         <button type="button" data-add-rel class="${CHIP} justify-self-start">+ Add another</button>
       </div>
@@ -245,6 +245,7 @@ function warningsFor(form, pub) {
   const m = REL_WORDS.exec(pub.name);
   if (m && pub.relations.length) out.push('“Full name” includes a family relation and you have also filled Family, so it may appear twice. Keep only the person’s name in “Full name”.');
   else if (m && m.index > 0) out.push('“Full name” should have only the person’s name. Move the family details to Family.');
+  if (pub.relations.some(r => REL_WORDS.test(r.name))) out.push('A Family line holds more than one relation. Put each one on its own line using “+ Add another”: for example “son of” + “Late Kabir Ahmed”, then “brother of” + “Irshad”.');
   if (NOT_A_PLACE.test(pub.janaza_place)) out.push('“Janaza Namaaz place” mentions a time or burial. Keep only the place there; time and burial have their own boxes.');
   if (pub.janaza_date && pub.passed_on && pub.janaza_date < pub.passed_on) out.push('The janaza date is before the date of passing.');
   const full = [...form.querySelectorAll('input[maxlength]:not([type="tel"]), textarea[maxlength]')]

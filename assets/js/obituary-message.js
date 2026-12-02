@@ -189,7 +189,7 @@ function romanUrdu(o, priv, url) {
     `Wafaat in ${clean(o.city)}`,                        // headline, like "Demise in Kolkata"
     'Assalam alaikum wa rahmatullah wa barakatahu.',
     `Nihayat hi afsos ke sath ittala di ja rahi hai ki ${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'} ka intaqal ho gaya hai${rels ? `, jo ${rels}` : ''}${live}. ` +
-      `Inna lillahe wa inna alaihe rajeoon. Allah pak ${marhoom.toLowerCase()} ki maghfirat farmaye aur unko jannatul firdaus me ala maqam ata farmaey. Aameen.`,
+      `Inna lillahi wa inna ilayhi raji'un. Allah pak ${marhoom.toLowerCase()} ki maghfirat farmaye aur unko jannatul firdaus me ala maqam ata farmaey. Aameen.`,
   ];
 
   // Janaza paragraph
@@ -205,13 +205,13 @@ function romanUrdu(o, priv, url) {
     dateWord = d === 0 ? 'aaj' : d === 1 ? 'kal' : `${weekdayName(o.janaza_date)} ${shortDate(o.janaza_date)}`;
   }
   if (from || dateWord || clean(o.janaza_place) || clean(o.janaza_timing)) {
-    let s = `${leaves}Namaz janaza inshaAllah`;
+    let s = `${leaves}namaz-e-janaza inshallah`;
     if (dateWord) s += ` ${dateWord}`;
     if (clean(o.janaza_place)) s += ` ${clean(o.janaza_place)} me`;
     if (clean(o.janaza_timing)) s += ` ${timingRu(o.janaza_timing)}`;
     s += ' hogi';
     const burial = clean(o.burial_text);
-    if (burial) s += ` aur tadfeen bhi ${RU_BURIAL[burial.toLowerCase()] || burial} hogi`;
+    if (burial) s += ` aur tadfeen ${RU_BURIAL[burial.toLowerCase()] || burial} hogi`;
     lines.push(`${s}.`);
   }
   if (clean(o.message)) lines.push(clean(o.message));
@@ -295,7 +295,7 @@ function hindi(o, priv, url) {
     if (clean(o.janaza_timing)) s += ` ${timingHi(o.janaza_timing)}`;
     s += ' होगी';
     const burial = clean(o.burial_text);
-    if (burial) s += ` और तदफ़ीन भी ${HI_BURIAL[burial.toLowerCase()] || burial} होगी`;
+    if (burial) s += ` और तदफ़ीन ${HI_BURIAL[burial.toLowerCase()] || burial} होगी`;
     lines.push(`${s}।`);
   }
   if (clean(o.message)) lines.push(clean(o.message));
