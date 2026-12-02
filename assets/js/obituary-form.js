@@ -231,7 +231,7 @@ function formHtml(v, priv, mode, admin) {
         <input name="janaza_timing" maxlength="120" class="${INPUT}" placeholder="e.g. 01:20 PM or after Zohar Namaaz" aria-label="Janaza Namaaz time" value="${esc(v.janaza_timing || '')}"/>
         <span data-timing-chips class="flex flex-wrap gap-2"></span>
         <div data-jamaat class="hidden flex-wrap items-center gap-2 text-sm font-bold text-archive-muted">
-          <span>Jamaat time <span class="${HINT}">(optional)</span></span>
+          <span class="w-full">Jamaat time <span class="${HINT}">(optional)</span></span>
           ${selectHtml('data-jam-hour', 'Hour', ['', ...Array.from({ length: 12 }, (_, i) => pad(i + 1))])}
           ${selectHtml('data-jam-minute', 'Minutes', Array.from({ length: 12 }, (_, i) => pad(i * 5)))}
           ${selectHtml('data-jam-half', 'AM or PM', ['AM', 'PM'])}
