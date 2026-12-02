@@ -80,6 +80,22 @@ function relName(r) {
 /** "wife of Late Abdul Qadir" */
 export function relationPhrase(r) { return `${relLabel(r)} ${relName(r)}`.trim(); }
 
+// ── No name of their own: "Wife of Hakeem Akmal" typed as the name ───────
+// Common for women whose family does not share their name. The messages then
+// say "Hakeem Akmal ki ahliya", with no "mohtarma … sahiba" around it.
+const UNNAMED = /^(wife|widow|mother|daughter|sister|son|husband|father|brother)\s+of\s+(.+)$/i;
+function unnamedAs(name) {
+  const m = UNNAMED.exec(expandShortForms(clean(name)).replace(/[\s,.]+$/, ''));
+  return m ? { label: `${m[1].toLowerCase()} of`, name: m[2] } : null;
+}
+const sameKey = (v) => v.toLowerCase().replace(/\bwidow\b/g, 'wife').replace(/\blate\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+/** Family lines, minus one that only repeats what the name already says. */
+function familyOf(o) {
+  const u = unnamedAs(o.name);
+  const all = o.relations || [];
+  return u ? all.filter(r => sameKey(relationPhrase(r)) !== sameKey(`${u.label} ${u.name}`)) : all;
+}
+
 // Roman Urdu for whatever the person typed; more specific words first.
 const RU_RELATIONS = [
   ['saalee', 'ki', 'saali'], ['saali', 'ki', 'saali'], ['sali', 'ki', 'saali'],
@@ -91,7 +107,7 @@ const RU_RELATIONS = [
   ['khala', 'ki', 'khala'], ['phuphi', 'ki', 'phuphi'], ['phupho', 'ki', 'phuphi'],
   ['chachi', 'ki', 'chachi'], ['mamani', 'ki', 'mamani'],
   ['mamu', 'ke', 'mamu'], ['khalu', 'ke', 'khalu'], ['phuppa', 'ke', 'phuppa'], ['phupha', 'ke', 'phuppa'], ['chacha', 'ke', 'chacha'],
-  ['daughter', 'ki', 'sahabzadi'], ['son', 'ke', 'sahabzade'], ['wife', 'ki', 'ahliya'], ['husband', 'ke', 'shohar'],
+  ['daughter', 'ki', 'sahabzadi'], ['son', 'ke', 'sahabzade'], ['wife', 'ki', 'ahliya'], ['widow', 'ki', 'ahliya'], ['husband', 'ke', 'shohar'],
   ['mother', 'ki', 'walida'], ['father', 'ke', 'walid'], ['brother', 'ke', 'bhai'], ['sister', 'ki', 'behan'],
 ];
 function ruRelation(label, female) {
@@ -109,7 +125,7 @@ function contactLine(c) {
 // ── English ──────────────────────────────────────────────────────────────
 function relationsEn(o) {
   // lower-case start: it continues a sentence ("… Name wife of Late X and mother of Y")
-  return (o.relations || []).map(r => { const p = relationPhrase(r); return p.charAt(0).toLowerCase() + p.slice(1); }).join(' and ');
+  return familyOf(o).map(r => { const p = relationPhrase(r); return p.charAt(0).toLowerCase() + p.slice(1); }).join(' and ');
 }
 
 function leavesEn(o, priv) {
@@ -139,7 +155,8 @@ function janazaEn(o, today) {
 function english(o, priv, url) {
   const today = todayIst();
   const lines = [`Demise in ${clean(o.city)}`];
-  const who  = [clean(o.honorific), clean(o.name)].filter(Boolean).join(' ');
+  const u = unnamedAs(o.name);
+  const who = u ? `The ${u.label} ${u.name}` : [clean(o.honorific), clean(o.name)].filter(Boolean).join(' ');
   const rels = relationsEn(o);
   const home = clean(priv.address) || clean(o.residence_area);
   const d = diffDays(o.passed_on, today);
@@ -173,22 +190,28 @@ function timingRu(t) {
 function romanUrdu(o, priv, url) {
   const today = todayIst();
   const female = o.gender === 'female';
-  const verb = female ? 'thin' : 'the';
+  const verb = female ? 'theein' : 'the';
   const hon  = clean(o.honorific) || (female ? 'mohtarma' : 'janab');
-  const rels = (o.relations || []).map(r => {
+  const rels = familyOf(o).map(r => {
     const [particle, noun] = ruRelation(relLabel(r), female);
     const n = clean(r.name);
     const late = r.late || LATE.test(n);
     return `${late ? 'marhoom ' : ''}${n.replace(LATE, '')} ${particle} ${noun} ${verb}`;
   }).join(' aur ');
   const area = clean(o.residence_area) || clean(priv.address);
-  const live = area ? ` aur ${area} me ${female ? 'rahti thin' : 'rahte the'}` : '';
+  const live = area ? `${rels ? ' aur' : ' jo'} ${area} me ${female ? 'rahti theein' : 'rahte the'}` : '';
   const marhoom = female ? 'Marhooma' : 'Marhoom';
+  const u = unnamedAs(o.name);
+  let who = `${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'}`;
+  if (u) {
+    const [particle, noun] = ruRelation(u.label, female);
+    who = `${LATE.test(u.name) ? 'marhoom ' : ''}${u.name.replace(LATE, '')} ${particle} ${noun}`;
+  }
 
   const lines = [
     `Wafaat in ${clean(o.city)}`,                        // headline, like "Demise in Kolkata"
     'Assalam alaikum wa rahmatullah wa barakatahu.',
-    `Nihayat hi afsos ke sath ittala di ja rahi hai ki ${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'} ka intaqal ho gaya hai${rels ? `, jo ${rels}` : ''}${live}. ` +
+    `Nihayat hi afsos ke sath ittala di ja rahi hai ki ${who} ka inteqal ho gaya hai${rels ? `, jo ${rels}` : ''}${live}. ` +
       `Inna lillahi wa inna ilayhi raji'un. Allah pak ${marhoom.toLowerCase()} ki maghfirat farmaye aur unko jannatul firdaus me ala maqam ata farmaey. Aameen.`,
   ];
 
@@ -197,7 +220,7 @@ function romanUrdu(o, priv, url) {
     ? `unke ghar${clean(priv.address) ? ` ${clean(priv.address)}` : ''}`
     : o.leaves_from_kind === 'other' ? clean(o.leaves_from_other) : '';
   const leaves = from
-    ? `${marhoom} ka janaza ${from}${clean(o.leaves_from_time) ? ` se ${clean(o.leaves_from_time)} pe` : ''} uthega aur `
+    ? `${marhoom} ka janaza ${from}${clean(o.leaves_from_time) ? ` se ${clean(o.leaves_from_time)} pe` : ' se'} uthega aur `
     : `${marhoom} ki `;
   let dateWord = '';
   if (o.janaza_date) {
@@ -264,20 +287,27 @@ function hindi(o, priv, url) {
   const marhoom = female ? 'मरहूमा' : 'मरहूम';
   const hon = clean(o.honorific) || (female ? 'मोहतरमा' : 'जनाब');
 
-  const rels = (o.relations || []).map(r => {
+  const u = unnamedAs(o.name);
+  let who = `${hon} ${clean(o.name)} ${female ? 'साहिबा' : 'साहब'}`;
+  if (u) {
+    const [particle, noun] = ruRelation(u.label, female);
+    who = `${LATE.test(u.name) ? 'मरहूम ' : ''}${u.name.replace(LATE, '')} ${particle === 'ki' ? 'की' : 'के'} ${HI_NOUN[noun] || noun}`;
+  }
+
+  const rels = familyOf(o).map(r => {
     const [particle, noun] = ruRelation(relLabel(r), female);
     const n = clean(r.name);
     const late = r.late || LATE.test(n);
     return `${late ? 'मरहूम ' : ''}${n.replace(LATE, '')} ${particle === 'ki' ? 'की' : 'के'} ${HI_NOUN[noun] || noun} ${verb}`;
   }).join(' और ');
   const area = clean(o.residence_area) || clean(priv.address);
-  const live = area ? ` और ${area} में ${female ? 'रहती थीं' : 'रहते थे'}` : '';
+  const live = area ? `${rels ? ' और' : ' जो'} ${area} में ${female ? 'रहती थीं' : 'रहते थे'}` : '';
   const when = diffDays(o.passed_on, today) === 0 ? '' : ` ${hiDay(o.passed_on, today)}`;
 
   const lines = [
     `${clean(o.city)} में वफ़ात`,
     'अस्सलामु अलैकुम व रहमतुल्लाहि व बरकातुहू।',
-    `निहायत अफ़सोस के साथ इत्तिला दी जाती है कि ${hon} ${clean(o.name)} ${female ? 'साहिबा' : 'साहब'} का${when} इंतक़ाल हो गया है${rels ? `, जो ${rels}` : ''}${live}। ` +
+    `निहायत अफ़सोस के साथ इत्तिला दी जाती है कि ${who} का${when} इंतक़ाल हो गया है${rels ? `, जो ${rels}` : ''}${live}। ` +
       `इन्ना लिल्लाहि व इन्ना इलैहि राजिऊन। अल्लाह पाक ${marhoom} की मग़फ़िरत फ़रमाए और उन्हें जन्नतुल फ़िरदौस में आला मक़ाम अता फ़रमाए। आमीन।`,
   ];
 
