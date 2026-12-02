@@ -182,8 +182,13 @@ function formHtml(v, priv, mode, admin) {
         </div>
       </div>
 
-      <label class="${LABEL}">Janaza Namaaz place <span class="${HINT}">Only the place. Time and burial have their own boxes below.</span>
+      <label class="${LABEL}">Add Masjid Name for Janaza Namaaz <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
         <input name="janaza_place" maxlength="120" class="${INPUT}" placeholder="e.g. Sola Aana Masjid" value="${esc(v.janaza_place || '')}"/>
+      </label>
+
+      <label class="${LABEL}">Burial (Tadfeen) location
+        <input name="burial_text" maxlength="120" class="${INPUT}" placeholder="e.g. in the adjoining Qabristan" value="${esc(v.burial_text || '')}"/>
+        <span class="flex flex-wrap gap-2 pt-1">${BURIAL_CHIPS.map(c => `<button type="button" data-burial-chip="${esc(c)}" class="${CHIP}">${c}</button>`).join('')}</span>
       </label>
 
       <div class="grid gap-3">
@@ -197,15 +202,6 @@ function formHtml(v, priv, mode, admin) {
         <input name="janaza_timing" maxlength="120" class="${INPUT}" placeholder="e.g. after Zohar Namaaz (Jamaat time 1:30 PM)" aria-label="Janaza Namaaz timing" value="${esc(v.janaza_timing || '')}"/>
         <span data-timing-chips class="flex flex-wrap gap-2"></span>
       </div>
-
-      <label class="${LABEL}">Burial (Tadfeen) location
-        <input name="burial_text" maxlength="120" class="${INPUT}" placeholder="e.g. in the adjoining Qabristan" value="${esc(v.burial_text || '')}"/>
-        <span class="flex flex-wrap gap-2 pt-1">${BURIAL_CHIPS.map(c => `<button type="button" data-burial-chip="${esc(c)}" class="${CHIP}">${c}</button>`).join('')}</span>
-      </label>
-
-      <label class="${LABEL}">Dua or message <span class="${HINT}">(optional)</span>
-        <textarea name="message" rows="2" maxlength="500" class="${INPUT}">${esc(v.message || '')}</textarea>
-      </label>
     </fieldset>
 
     <fieldset class="${CARD}">
@@ -258,7 +254,7 @@ function collect(root) {
     leaves_from_kind: kind === 'none' ? '' : kind,
     leaves_from_other: kind === 'other' ? val('leaves_other') : '',
     leaves_from_time: kind === 'none' ? '' : val('leaves_time'),
-    burial_text: val('burial_text'), message: val('message'),
+    burial_text: val('burial_text'),
     // Only the NAMES are sent to the website's database (so they can be searched); numbers stay on this device.
     condolence_names: contacts.map(c => c.name).filter(Boolean),
     poster_name: val('poster_name'), poster_relation: val('poster_relation'), poster_mobile: val('poster_mobile'),
@@ -287,7 +283,7 @@ function warningsFor(form, pub) {
   if (m && pub.relations.length) out.push('“Full name” includes a family relation and you have also filled Family, so it may appear twice. Keep only the person’s name in “Full name”.');
   else if (m && m.index > 0) out.push('“Full name” should have only the person’s name. Move the family details to Family.');
   if (pub.relations.some(r => REL_WORDS.test(r.name))) out.push('A Family line holds more than one relation. Put each one on its own line using “+ Add another”: for example “son of” + “Late Kabir Ahmed”, then “brother of” + “Irshad”.');
-  if (NOT_A_PLACE.test(pub.janaza_place)) out.push('“Janaza Namaaz place” mentions a time or burial. Keep only the place there; time and burial have their own boxes.');
+  if (NOT_A_PLACE.test(pub.janaza_place)) out.push('The masjid name box mentions a time or burial. Keep only the masjid or place name there; burial and time have their own boxes.');
   if (pub.janaza_date && pub.passed_on && pub.janaza_date < pub.passed_on) out.push('The janaza date is before the date of passing.');
   const full = [...form.querySelectorAll('input[maxlength]:not([type="tel"]), textarea[maxlength]')]
     .some(el => el.maxLength > 0 && el.value.length >= el.maxLength);
