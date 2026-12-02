@@ -1206,6 +1206,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       <p class="mt-2 text-sm text-archive-muted">Posted by <strong class="text-archive-ink">${escapeHtml(r.poster_name)}</strong>${r.poster_relation ? ` (${escapeHtml(r.poster_relation)})` : ''} · <span class="font-bold text-archive-ink">${escapeHtml(r.poster_mobile)}</span> <span class="text-xs">(private)</span></p>
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <a href="/obituaries/detail/?id=${encodeURIComponent(r.id)}" target="_blank" rel="noopener" class="${btn} border-archive-line bg-white text-archive-green">Open</a>
+        <a href="/obituaries/edit/?id=${encodeURIComponent(r.id)}&admin=1" target="_blank" rel="noopener" class="${btn} border-archive-line bg-white text-archive-green">Edit</a>
         ${r.status === 'visible'
           ? `<button data-obituary-action="hide" class="${btn} border-amber-300 bg-white text-amber-800" type="button">Hide</button>`
           : `<button data-obituary-action="restore" class="${btn} border-archive-green bg-white text-archive-green" type="button">Restore</button>`}

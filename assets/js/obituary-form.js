@@ -5,6 +5,7 @@
 // condolence phone numbers. They are used only to build the WhatsApp message.
 
 import { rpc, clientId, esc } from './rpc.js';
+import { createSupabaseClient, withTimeout } from './supabase-config.js';
 import { buildMessage, whatsappLink, todayIst, addDays, weekdayName, isFriday } from './obituary-message.js';
 
 const TOKENS_KEY  = 'ib_obit_tokens';    // { [id]: editToken }   (this device only)
@@ -55,13 +56,31 @@ function contactRowHtml(c = {}) {
   </div>`;
 }
 
-function formHtml(v, priv, mode) {
+// An admin correcting someone else's notice uses their admin sign-in (same
+// browser) instead of the poster's private edit link.
+async function adminLoad(id) {
+  try {
+    const sb = await createSupabaseClient();
+    const { data } = await withTimeout(sb.from('obituaries').select('*').eq('id', id).maybeSingle());
+    return data;                       // null unless signed in as an active admin
+  } catch { return null; }
+}
+async function adminSave(id, pub) {
+  const sb = await createSupabaseClient();
+  const { error } = await withTimeout(sb.rpc('admin_update_obituary', { p_id: id, p_data: pub }));
+  if (!error) return;
+  if (error.code === 'PGRST202') throw new Error('Admin editing is not set up yet: run supabase/obituaries_admin_edit.sql.');
+  throw new Error(error.code === 'P0001' ? error.message : 'Could not save. Please sign in to the admin page again and retry.');
+}
+
+function formHtml(v, priv, mode, admin) {
   const today = todayIst();
   const rels = (v.relations && v.relations.length) ? v.relations : [{}];
   const contacts = (priv.contacts && priv.contacts.length) ? priv.contacts : [{}];
   const leaves = v.leaves_from_kind || 'none';
   return `
   <form data-obit-form class="grid gap-6" novalidate>
+    ${admin ? `<p class="border-l-4 border-archive-gold bg-archive-paper p-4 text-sm leading-6 text-archive-ink"><strong>Editing as admin.</strong> The street address and condolence phone numbers are never stored on the website, so those boxes are empty. The poster’s own details stay as they are.</p>` : ''}
     <fieldset class="${CARD}">
       <legend class="${LEGEND} px-1">About the person</legend>
       <div class="grid gap-4 sm:grid-cols-[140px_1fr]">
@@ -154,7 +173,7 @@ function formHtml(v, priv, mode) {
       <button type="button" data-add-contact class="${CHIP} justify-self-start">+ Add another number</button>
     </fieldset>
 
-    <fieldset class="${CARD}">
+    <fieldset class="${CARD}${admin ? ' hidden' : ''}">
       <legend class="${LEGEND} px-1">Who is posting this</legend>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="${LABEL}">Your name *
@@ -173,7 +192,7 @@ function formHtml(v, priv, mode) {
     <p data-form-msg class="text-sm font-bold text-red-700" role="alert"></p>
     <div class="flex flex-wrap items-center gap-4">
       <button type="submit" class="${PRIMARY}">${mode === 'edit' ? 'Preview changes' : 'Preview before publishing'}</button>
-      ${mode === 'edit' ? `<button type="button" data-delete class="text-sm font-bold text-red-700 underline">Delete this obituary</button>` : ''}
+      ${mode === 'edit' && !admin ? `<button type="button" data-delete class="text-sm font-bold text-red-700 underline">Delete this obituary</button>` : ''}
     </div>
   </form>`;
 }
@@ -310,16 +329,17 @@ function wireForm(root) {
 }
 
 // ── Confirmation: the live link + the WhatsApp message ───────────────────
-function successHtml(id, token, isEdit) {
+function successHtml(id, token, isEdit, admin) {
   const base = location.origin;
   const page = `${base}/obituaries/detail/?id=${encodeURIComponent(id)}`;
-  const edit = `${base}/obituaries/edit/?id=${encodeURIComponent(id)}&k=${encodeURIComponent(token)}`;
+  const edit = `${base}/obituaries/edit/?id=${encodeURIComponent(id)}&${admin ? 'admin=1' : `k=${encodeURIComponent(token)}`}`;
   return `
   <div class="grid gap-6">
     <div class="border-l-4 border-archive-green bg-white p-5">
       <p class="font-display text-2xl font-bold text-archive-green">${isEdit ? 'Changes saved.' : 'The obituary is now live.'}</p>
       <p class="mt-2 text-sm leading-6 text-archive-muted"><a class="font-bold text-archive-green underline" href="${esc(page)}">View the obituary page →</a></p>
       <p class="mt-2 text-sm leading-6 text-archive-muted">Something wrong? <a class="font-bold text-archive-green underline" href="${esc(edit)}">Correct the details</a></p>
+      ${admin ? '<p class="mt-2 text-sm leading-6 text-archive-muted">Condolence phone numbers and the street address are not stored, so the message below will not include them unless you typed them in.</p>' : ''}
     </div>
 
     <section class="${CARD}" data-wa-panel>
@@ -380,12 +400,18 @@ function wireSuccess(root, id, pub, priv, startStyle) {
  * Mounts the form.
  * mode 'create': blank form.   mode 'edit': loads the obituary using {id, token}.
  */
-export async function mountObituaryForm(root, { mode = 'create', id = '', token = '' } = {}) {
+export async function mountObituaryForm(root, { mode = 'create', id = '', token = '', admin = false } = {}) {
   let initial = {};
   let priv = { address: '', contacts: [] };
 
   if (mode === 'edit') {
-    try { initial = await rpc('get_obituary_for_edit', { p_id: id, p_token: token }); } catch { initial = null; }
+    if (admin) initial = await adminLoad(id);
+    else try { initial = await rpc('get_obituary_for_edit', { p_id: id, p_token: token }); } catch { initial = null; }
+    if (!initial && admin) {
+      root.innerHTML = `<div class="${CARD}"><p class="font-display text-2xl font-bold text-archive-green">Admin sign-in needed.</p>
+        <p class="text-sm text-archive-muted">Sign in on the <a class="font-bold text-archive-green underline" href="/admin/">admin page</a> in this browser, then press Edit again.</p></div>`;
+      return;
+    }
     if (!initial) {
       root.innerHTML = `<div class="${CARD}"><p class="font-display text-2xl font-bold text-archive-green">This edit link is not valid.</p>
         <p class="text-sm text-archive-muted">The obituary may have been removed, or the link is incomplete. Use the full link you were given when you posted it.</p></div>`;
@@ -400,7 +426,7 @@ export async function mountObituaryForm(root, { mode = 'create', id = '', token 
     }
   }
 
-  root.innerHTML = formHtml(initial, priv, mode);
+  root.innerHTML = formHtml(initial, priv, mode, admin);
   wireForm(root);
 
   const f = root.querySelector('[data-obit-form]');
@@ -431,7 +457,9 @@ export async function mountObituaryForm(root, { mode = 'create', id = '', token 
     confirmBtn.textContent = mode === 'edit' ? 'Saving…' : 'Publishing…';
     try {
       let useId = id, useToken = token;
-      if (mode === 'edit') {
+      if (admin) {
+        await adminSave(id, pub);
+      } else if (mode === 'edit') {
         await rpc('update_obituary', { p_id: id, p_token: token, p_data: pub });
       } else {
         const r = await rpc('create_obituary', { p_data: pub, p_client: clientId() });
@@ -439,7 +467,7 @@ export async function mountObituaryForm(root, { mode = 'create', id = '', token 
         saveEditToken(useId, useToken);
       }
       savePrivate(useId, p);
-      root.innerHTML = successHtml(useId, useToken, mode === 'edit');
+      root.innerHTML = successHtml(useId, useToken, mode === 'edit', admin);
       wireSuccess(root, useId, pub, p, style);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
