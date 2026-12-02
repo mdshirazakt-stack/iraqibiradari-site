@@ -160,7 +160,7 @@ function formHtml(v, priv, mode, admin) {
       <label class="${LABEL}">Full name with Title *
         <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Haji Shahzad Ahmed" value="${esc(fullName)}"/>
       </label>
-      <p class="${HINT} -mt-2">If name is not known, use “Wife of …” and do not repeat it under Family.</p>
+      <p class="${HINT} -mt-2">If name is not known then use “Wife of …”, “Mother of …” but avoid repeating under Family.</p>
       <div class="flex flex-wrap items-center gap-5 text-sm font-bold text-archive-muted">
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
