@@ -115,6 +115,35 @@ async function adminSave(id, pub) {
   throw new Error(error.code === 'P0001' ? error.message : 'Could not save. Please sign in to the admin page again and retry.');
 }
 
+// Optional jamaat time after a prayer: kept inside the timing text, e.g.
+// "after Zohar Namaaz (Jamaat time 01:20 PM)".
+const pad = (n) => String(n).padStart(2, '0');
+const selectHtml = (attr, label, values) => `<select ${attr} aria-label="Jamaat time: ${label}" class="border border-archive-line bg-white px-2 py-2 text-sm text-archive-ink">${values.map(x => `<option value="${x}">${x || '--'}</option>`).join('')}</select>`;
+const AFTER_PRAYER = /^after (\w+) namaaz\b/i;
+const JAMAAT = /\s*\(jamaa?t time (\d{1,2})[:.](\d{2})\s*([ap])\.?m\.?\)\s*$/i;
+
+/** Shows the jamaat-time selects for "after … Namaaz", matching what the text says. */
+function refreshJamaat(root) {
+  const text = root.querySelector('[name="janaza_timing"]').value.trim();
+  const box = root.querySelector('[data-jamaat]');
+  const prayer = AFTER_PRAYER.exec(text);
+  box.classList.toggle('hidden', !prayer);
+  box.classList.toggle('flex', !!prayer);
+  if (!prayer) return;
+  const t = JAMAAT.exec(text);
+  box.querySelector('[data-jam-hour]').value = t ? pad(t[1]) : '';
+  box.querySelector('[data-jam-minute]').value = t && Number(t[2]) % 5 === 0 ? t[2] : '00';
+  box.querySelector('[data-jam-half]').value = t ? `${t[3].toUpperCase()}M` : (prayer[1].toLowerCase() === 'fajr' ? 'AM' : 'PM');
+}
+/** A select changed: rewrite the "(Jamaat time …)" part of the text. */
+function writeJamaat(root) {
+  const input = root.querySelector('[name="janaza_timing"]');
+  const get = (a) => root.querySelector(`[${a}]`).value;
+  const base = input.value.replace(JAMAAT, '').trim();
+  const hour = get('data-jam-hour');
+  input.value = hour ? `${base} (Jamaat time ${hour}:${get('data-jam-minute')} ${get('data-jam-half')})` : base;
+}
+
 function formHtml(v, priv, mode, admin) {
   const today = todayIst();
   const rels = (v.relations && v.relations.length) ? v.relations : [{}];
@@ -131,7 +160,7 @@ function formHtml(v, priv, mode, admin) {
       <label class="${LABEL}">Full name with Title *
         <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Haji Shahzad Ahmed" value="${esc(fullName)}"/>
       </label>
-      <p class="${HINT} -mt-2">If name not known, use “Wife of …” and do not repeat it under Family.</p>
+      <p class="${HINT} -mt-2">If name is not known, use “Wife of …” and do not repeat it under Family.</p>
       <div class="flex flex-wrap items-center gap-5 text-sm font-bold text-archive-muted">
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
@@ -179,7 +208,7 @@ function formHtml(v, priv, mode, admin) {
         </div>
       </div>
 
-      <label class="${LABEL}">Masjid Name for namaz-e-janaza <span class="${HINT}">Only the masjid or place name. Burial and time have their own boxes below.</span>
+      <label class="${LABEL}">Masjid Name for namaz-e-janaza
         <input name="janaza_place" maxlength="120" class="${INPUT}" placeholder="e.g. Sola Aana Masjid" value="${esc(v.janaza_place || '')}"/>
       </label>
 
@@ -191,13 +220,22 @@ function formHtml(v, priv, mode, admin) {
       <div class="grid gap-3">
         <p class="${SUB}">Janaza Namaaz time</p>
         <div class="flex flex-wrap items-center gap-3">
-          <input name="janaza_date" type="hidden" value="${esc(v.janaza_date || '')}"/>
           <button type="button" data-date-quick="0" class="${CHIP}">Today</button>
           <button type="button" data-date-quick="1" class="${CHIP}">Tomorrow</button>
+          <button type="button" data-date-choose class="${CHIP}">Choose date</button>
           <span data-weekday-janaza class="text-xs font-bold text-archive-gold"></span>
         </div>
+        <label data-date-box class="hidden items-center gap-3 text-sm font-bold text-archive-muted">Date
+          <input name="janaza_date" type="date" class="${INPUT} w-auto" value="${esc(v.janaza_date || '')}"/>
+        </label>
         <input name="janaza_timing" maxlength="120" class="${INPUT}" placeholder="e.g. 01:20 PM or after Zohar Namaaz" aria-label="Janaza Namaaz time" value="${esc(v.janaza_timing || '')}"/>
         <span data-timing-chips class="flex flex-wrap gap-2"></span>
+        <div data-jamaat class="hidden flex-wrap items-center gap-2 text-sm font-bold text-archive-muted">
+          <span>Jamaat time <span class="${HINT}">(optional)</span></span>
+          ${selectHtml('data-jam-hour', 'Hour', ['', ...Array.from({ length: 12 }, (_, i) => pad(i + 1))])}
+          ${selectHtml('data-jam-minute', 'Minutes', Array.from({ length: 12 }, (_, i) => pad(i * 5)))}
+          ${selectHtml('data-jam-half', 'AM or PM', ['AM', 'PM'])}
+        </div>
       </div>
     </fieldset>
 
@@ -319,6 +357,7 @@ const markStyle = (chips, style) => chips.forEach(c => { c.style.cssText = c.dat
 function wireForm(root) {
   const f = root.querySelector('[data-obit-form]');
 
+  let chooseDate = false;
   const refreshDates = () => {
     const p = f.elements.passed_on.value, j = f.elements.janaza_date.value;
     root.querySelector('[data-weekday-passed]').textContent = p ? weekdayName(p) : '';
@@ -333,6 +372,16 @@ function wireForm(root) {
       b.setAttribute('aria-pressed', String(on));
     });
     root.querySelector('[data-weekday-janaza]').textContent = j ? `${weekdayName(j)} ${shortDate(j)}` : '';
+    // "Choose date" reveals the calendar box, and stays open for any other day.
+    const other = !!j && j !== today && j !== tomorrow;
+    const open = other || chooseDate;
+    const box = root.querySelector('[data-date-box]');
+    box.classList.toggle('hidden', !open);
+    box.classList.toggle('flex', open);
+    f.elements.janaza_date.min = p || '';
+    f.elements.janaza_date.max = p ? addDays(p, 4) : '';
+    const btn = root.querySelector('[data-date-choose]');
+    btn.style.cssText = other ? 'background:#173f31;color:#fbf7ed;border-color:#173f31' : '';
     root.querySelector('[data-timing-chips]').innerHTML =
       chips.map(c => `<button type="button" data-timing-chip="${esc(c)}" class="${CHIP}">${c.replace('after ', 'After ')}</button>`).join('');
   };
@@ -342,11 +391,15 @@ function wireForm(root) {
     root.querySelector('[data-leaves-address]').style.display = k === 'residence' ? '' : 'none';
     root.querySelector('[data-leaves-other]').style.display = k === 'other' ? '' : 'none';
   };
-  refreshDates(); refreshLeaves();
+  refreshDates(); refreshLeaves(); refreshJamaat(root);
 
-  f.addEventListener('input', (e) => { if (e.target.type === 'date') refreshDates(); });
+  f.addEventListener('input', (e) => {
+    if (e.target.type === 'date') refreshDates();
+    if (e.target.name === 'janaza_timing') refreshJamaat(root);
+  });
   f.addEventListener('change', (e) => {
     if (e.target.name === 'leaves_kind') refreshLeaves();
+    if (e.target.matches('[data-jam-hour], [data-jam-minute], [data-jam-half]')) writeJamaat(root);
     if (e.target.name === 'gender') refreshRelations(root, e.target.value);
     if (e.target.matches('[data-rel-select]')) {
       const row = e.target.closest('[data-rel-row]');
@@ -374,9 +427,15 @@ function wireForm(root) {
       // Press again to clear.
       const day = addDays(todayIst(), Number(t.dataset.dateQuick));
       f.elements.janaza_date.value = f.elements.janaza_date.value === day ? '' : day;
+      chooseDate = false;
       refreshDates();
+    } else if (t.matches('[data-date-choose]')) {
+      chooseDate = true;
+      refreshDates();
+      try { f.elements.janaza_date.showPicker(); } catch { f.elements.janaza_date.focus(); }
     } else if (t.matches('[data-timing-chip]')) {
       f.elements.janaza_timing.value = t.dataset.timingChip;
+      refreshJamaat(root);
     } else if (t.matches('[data-burial-chip]')) {
       f.elements.burial_text.value = t.dataset.burialChip;
     }
