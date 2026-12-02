@@ -6,7 +6,7 @@
 
 import { rpc, clientId, esc } from './rpc.js';
 import { createSupabaseClient, withTimeout } from './supabase-config.js';
-import { buildMessage, whatsappLink, todayIst, addDays, weekdayName, isFriday } from './obituary-message.js';
+import { buildMessage, whatsappLink, todayIst, addDays, weekdayName, isFriday, relationPhrase } from './obituary-message.js';
 
 const TOKENS_KEY  = 'ib_obit_tokens';    // { [id]: editToken }   (this device only)
 const PRIVATE_KEY = 'ib_obit_private';   // { [id]: {address, contacts} }   (this device only)
@@ -35,17 +35,59 @@ const SUB    = 'text-sm font-bold text-archive-ink';
 const TIMING_CHIPS = ['after Fajr Namaaz', 'after Zohar Namaaz', 'after Asr Namaaz', 'after Maghrib Namaaz', 'after Isha Namaaz'];
 const BURIAL_CHIPS = ['at the same place', 'in the adjoining Qabristan'];
 // Placeholders that show people how to fill the family lines.
-const FAMILY_EXAMPLES = [['wife of', 'Late Abdul Qadir'], ['mother of', 'Saif Qadir (Bunty)'], ['sister of', 'Abdul Rashid']];
+const NAME_EXAMPLES = ['Late Abdul Qadir', 'Saif Qadir (Bunty)', 'Abdul Rashid'];
+// Relations offered for each gender; anything else is typed under "Other".
+const RELATIONS = {
+  male:   ['son of', 'father of', 'brother of', 'husband of'],
+  female: ['daughter of', 'mother of', 'wife of', 'sister of'],
+};
+const OTHER = '__other';
 
-function relRowHtml(r = {}, i = 0) {
-  const [phL, phN] = FAMILY_EXAMPLES[Math.min(i, FAMILY_EXAMPLES.length - 1)];
-  // Older records stored a keyword and a "late" flag instead of free text.
-  const label = r.label || (r.rel ? `${r.rel} of` : '');
+function relOptionsHtml(gender, current) {
+  const list = RELATIONS[gender] || [];
+  const known = list.find(o => o === current.toLowerCase());
+  const chosen = known || (current ? OTHER : '');
+  const opt = (value, text) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${text}</option>`;
+  return opt('', list.length ? 'Choose relation…' : 'First choose Male / Female')
+    + list.map(o => opt(o, o)).join('')
+    + opt(OTHER, 'Other (type it)…');
+}
+const rowLabel = (row) => {
+  const v = row.querySelector('[data-rel-select]').value;
+  return v === OTHER ? row.querySelector('[data-rel-other]').value.trim() : v;
+};
+const showOther = (row) => row.querySelector('[data-rel-other]')
+  .classList.toggle('hidden', row.querySelector('[data-rel-select]').value !== OTHER);
+
+/** Gender changed: offer that gender's relations, keeping anything typed under "Other". */
+function refreshRelations(root, gender) {
+  const standard = [...RELATIONS.male, ...RELATIONS.female];
+  root.querySelectorAll('[data-rel-row]').forEach(row => {
+    let current = rowLabel(row);
+    // "son of" no longer applies once Female is chosen, so ask again.
+    if (standard.includes(current) && !(RELATIONS[gender] || []).includes(current)) current = '';
+    const keepOther = !current && row.querySelector('[data-rel-select]').value === OTHER;
+    const select = row.querySelector('[data-rel-select]');
+    select.innerHTML = relOptionsHtml(gender, current);
+    if (keepOther) select.value = OTHER;
+    row.querySelector('[data-rel-other]').value = select.value === OTHER ? current : '';
+    showOther(row);
+  });
+}
+
+function relRowHtml(r = {}, i = 0, gender = '') {
+  const phN = NAME_EXAMPLES[Math.min(i, NAME_EXAMPLES.length - 1)];
+  // Older records stored a keyword and a "late" flag, or free text such as "s/o".
+  const label = relationPhrase({ label: r.label, rel: r.rel, name: '' });
   const name  = r.late && r.name && !/^late\s/i.test(r.name) ? `Late ${r.name}` : (r.name || '');
-  return `<div data-rel-row class="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[150px_1fr_auto]">
-    <input data-rel-label type="text" maxlength="40" class="${INPUT} col-span-2 sm:col-span-1" placeholder="e.g. ${esc(phL)}" aria-label="Relation (for example ${esc(phL)})" value="${esc(label)}"/>
+  const isOther = label && !(RELATIONS[gender] || []).includes(label.toLowerCase());
+  return `<div data-rel-row class="grid grid-cols-[1fr_auto] items-start gap-2 sm:grid-cols-[190px_1fr_auto]">
+    <div class="col-span-2 grid gap-2 sm:col-span-1">
+      <select data-rel-select class="${INPUT}" aria-label="Relation">${relOptionsHtml(gender, label)}</select>
+      <input data-rel-other type="text" maxlength="40" class="${INPUT}${isOther ? '' : ' hidden'}" placeholder="e.g. grandson of" aria-label="Type the relation" value="${esc(isOther ? label : '')}"/>
+    </div>
     <input data-rel-name type="text" maxlength="80" class="${INPUT}" placeholder="e.g. ${esc(phN)}" aria-label="Name" value="${esc(name)}"/>
-    <button type="button" data-remove-row class="text-xs font-bold text-archive-muted underline hover:text-archive-green" aria-label="Remove">Remove</button>
+    <button type="button" data-remove-row class="py-2.5 text-xs font-bold text-archive-muted underline hover:text-archive-green" aria-label="Remove">Remove</button>
   </div>`;
 }
 function contactRowHtml(c = {}) {
@@ -101,8 +143,8 @@ function formHtml(v, priv, mode, admin) {
       </div>
       <div class="grid gap-2">
         <p class="${SUB}">Family</p>
-        <p class="${HINT}"><strong>One relation on each line.</strong> Write it as you would say it. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). Put “Late” before the name if the person has passed away.</p>
-        <div data-rel-rows class="grid gap-2">${rels.map((r, i) => relRowHtml(r, i)).join('')}</div>
+        <p class="${HINT}"><strong>One relation on each line.</strong> Choose the relation, then type the name. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). For any other relation choose “Other” and type it, such as <em>grandson of</em>. Put “Late” before the name if that person has passed away.</p>
+        <div data-rel-rows class="grid gap-2">${rels.map((r, i) => relRowHtml(r, i, v.gender)).join('')}</div>
         <button type="button" data-add-rel class="${CHIP} justify-self-start">+ Add another</button>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -201,7 +243,7 @@ function collect(root) {
   const f = root.querySelector('[data-obit-form]');
   const val = (n) => (f.elements[n]?.value ?? '').trim();
   const relations = [...root.querySelectorAll('[data-rel-row]')].map(r => ({
-    label: r.querySelector('[data-rel-label]').value.trim(),
+    label: rowLabel(r),
     name: r.querySelector('[data-rel-name]').value.trim(),
   })).filter(r => r.label || r.name);
   const contacts = [...root.querySelectorAll('[data-contact-row]')].map(r => {
@@ -228,7 +270,7 @@ function collect(root) {
 function clientCheck(pub) {
   if (!pub.name) return 'Please enter the name.';
   if (!pub.gender) return 'Please choose male or female.';
-  if (pub.relations.some(r => !r.label || !r.name)) return 'Please fill both parts of each family line (for example “wife of” and the name), or clear the line.';
+  if (pub.relations.some(r => !r.label || !r.name)) return 'Please fill both parts of each family line (choose the relation and type the name), or press Remove.';
   if (!pub.city) return 'Please enter the city.';
   if (!pub.passed_on) return 'Please enter the date of passing.';
   if (!pub.poster_name) return 'Please enter your name.';
@@ -304,20 +346,31 @@ function wireForm(root) {
   refreshDates(); refreshLeaves();
 
   f.addEventListener('input', (e) => { if (e.target.type === 'date') refreshDates(); });
-  f.addEventListener('change', (e) => { if (e.target.name === 'leaves_kind') refreshLeaves(); });
+  f.addEventListener('change', (e) => {
+    if (e.target.name === 'leaves_kind') refreshLeaves();
+    if (e.target.name === 'gender') refreshRelations(root, e.target.value);
+    if (e.target.matches('[data-rel-select]')) {
+      const row = e.target.closest('[data-rel-row]');
+      showOther(row);
+      if (e.target.value === OTHER) row.querySelector('[data-rel-other]').focus();
+    }
+  });
 
   root.addEventListener('click', (e) => {
     const t = e.target;
     if (t.matches('[data-add-rel]')) {
       const n = root.querySelectorAll('[data-rel-row]').length;
-      if (n < 8) root.querySelector('[data-rel-rows]').insertAdjacentHTML('beforeend', relRowHtml({}, n));
+      if (n < 8) root.querySelector('[data-rel-rows]').insertAdjacentHTML('beforeend', relRowHtml({}, n, f.elements.gender.value));
     } else if (t.matches('[data-add-contact]')) {
       if (root.querySelectorAll('[data-contact-row]').length < 5) root.querySelector('[data-contact-rows]').insertAdjacentHTML('beforeend', contactRowHtml());
     } else if (t.matches('[data-remove-row]')) {
       const row = t.closest('[data-rel-row],[data-contact-row]');
       const sel = row.matches('[data-rel-row]') ? '[data-rel-row]' : '[data-contact-row]';
       if (root.querySelectorAll(sel).length > 1) row.remove();
-      else row.querySelectorAll('input').forEach(i => { i.value = ''; });
+      else {
+        row.querySelectorAll('input, select').forEach(i => { i.value = ''; });
+        if (sel === '[data-rel-row]') showOther(row);
+      }
     } else if (t.matches('[data-date-quick]')) {
       f.elements.janaza_date.value = addDays(todayIst(), Number(t.dataset.dateQuick));
       refreshDates();
