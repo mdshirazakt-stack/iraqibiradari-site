@@ -70,9 +70,10 @@ function formHtml(v, priv, mode) {
           <datalist id="obit-titles"><option>Haji</option><option>Hafiz</option><option>Maulana</option><option>Dr.</option><option>Begum</option><option>Janab</option><option>Mohtarma</option></datalist>
         </label>
         <label class="${LABEL}">Full name *
-          <input name="name" maxlength="80" class="${INPUT}" required value="${esc(v.name || '')}"/>
+          <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Shahzad Ahmed" value="${esc(v.name || '')}"/>
         </label>
       </div>
+      <p class="${HINT} -mt-2">Only the person’s own name here. Add “son of”, “wife of” and so on under Family below. If the family does not wish to share a woman’s name, write for example “Wife of Abdul Qadir” and leave that line out of Family.</p>
       <div class="flex flex-wrap items-center gap-5 text-sm font-bold text-archive-muted">
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
@@ -121,7 +122,7 @@ function formHtml(v, priv, mode) {
         </div>
       </div>
 
-      <label class="${LABEL}">Janaza Namaaz place
+      <label class="${LABEL}">Janaza Namaaz place <span class="${HINT}">Only the place. Time and burial have their own boxes below.</span>
         <input name="janaza_place" maxlength="120" class="${INPUT}" placeholder="e.g. Sola Aana Masjid" value="${esc(v.janaza_place || '')}"/>
       </label>
 
@@ -171,7 +172,7 @@ function formHtml(v, priv, mode) {
     <p class="text-xs leading-6 text-archive-muted">Please post only a genuine, confirmed death. False or misleading posts will be removed.</p>
     <p data-form-msg class="text-sm font-bold text-red-700" role="alert"></p>
     <div class="flex flex-wrap items-center gap-4">
-      <button type="submit" class="${PRIMARY}">${mode === 'edit' ? 'Save changes' : 'Publish obituary'}</button>
+      <button type="submit" class="${PRIMARY}">${mode === 'edit' ? 'Preview changes' : 'Preview before publishing'}</button>
       ${mode === 'edit' ? `<button type="button" data-delete class="text-sm font-bold text-red-700 underline">Delete this obituary</button>` : ''}
     </div>
   </form>`;
@@ -215,6 +216,51 @@ function clientCheck(pub) {
   if (pub.poster_mobile.replace(/[^0-9]/g, '').length < 8) return 'Please enter your mobile number.';
   return '';
 }
+
+// Gentle warnings shown on the preview. They never stop anyone from publishing.
+const REL_WORDS = /\b([sdwh]\s*\/\s*o|(son|daughter|wife|widow|husband|mother|father|brother|sister)\s+of)\b/i;
+const NOT_A_PLACE = /\b(nam+aa?[zj]|namaaz|fajr|zoh[ae]r|zuhr|asr|maghrib|isha|tadfeen|burial|qabr\w*|kabr\w*)\b/i;
+
+function warningsFor(form, pub) {
+  const out = [];
+  const m = REL_WORDS.exec(pub.name);
+  if (m && pub.relations.length) out.push('“Full name” includes a family relation and you have also filled Family, so it may appear twice. Keep only the person’s name in “Full name”.');
+  else if (m && m.index > 0) out.push('“Full name” should have only the person’s name. Move the family details to Family.');
+  if (NOT_A_PLACE.test(pub.janaza_place)) out.push('“Janaza Namaaz place” mentions a time or burial. Keep only the place there; time and burial have their own boxes.');
+  if (pub.janaza_date && pub.passed_on && pub.janaza_date < pub.passed_on) out.push('The janaza date is before the date of passing.');
+  const full = [...form.querySelectorAll('input[maxlength]:not([type="tel"]), textarea[maxlength]')]
+    .some(el => el.maxLength > 0 && el.value.length >= el.maxLength);
+  if (full) out.push('One of the boxes is completely full, so the end of the text may be cut off. Please check the message below.');
+  return out;
+}
+
+function previewHtml(warnings, mode) {
+  return `
+  <div data-preview class="grid gap-6">
+    ${warnings.length ? `<div class="border-l-4 border-archive-gold bg-archive-paper p-5" role="alert">
+      <p class="${SUB}">Please check before you ${mode === 'edit' ? 'save' : 'publish'}</p>
+      <ul class="mt-2 grid list-disc gap-1.5 pl-5 text-sm leading-6 text-archive-ink">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+    </div>` : ''}
+    <section class="${CARD}">
+      <p class="${LEGEND}">Preview: this is how the message will read</p>
+      <p class="text-sm leading-6 text-archive-muted">Nothing is ${mode === 'edit' ? 'changed' : 'published'} yet. Read it through. If anything is wrong or repeated, go back and correct it.</p>
+      <div class="flex flex-wrap items-center gap-3 text-sm font-bold text-archive-muted">
+        <span>Message style</span>
+        <button type="button" data-style="ru" class="${CHIP}">Roman Urdu</button>
+        <button type="button" data-style="hi" class="${CHIP}">हिन्दी (Hindi)</button>
+        <button type="button" data-style="en" class="${CHIP}">English</button>
+      </div>
+      <div data-preview-text class="whitespace-pre-wrap break-words border border-archive-line bg-archive-cream p-4 text-sm leading-7 text-archive-ink"></div>
+      <p data-preview-msg class="text-sm font-bold text-red-700" role="alert"></p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" data-back class="${SECONDARY}">← Go back and edit</button>
+        <button type="button" data-confirm class="${PRIMARY}">${mode === 'edit' ? 'Save changes' : 'Publish obituary'}</button>
+      </div>
+    </section>
+  </div>`;
+}
+
+const markStyle = (chips, style) => chips.forEach(c => { c.style.cssText = c.dataset.style === style ? 'background:#173f31;color:#fbf7ed;border-color:#173f31' : ''; });
 
 function wireForm(root) {
   const f = root.querySelector('[data-obit-form]');
@@ -273,6 +319,7 @@ function successHtml(id, token, isEdit) {
     <div class="border-l-4 border-archive-green bg-white p-5">
       <p class="font-display text-2xl font-bold text-archive-green">${isEdit ? 'Changes saved.' : 'The obituary is now live.'}</p>
       <p class="mt-2 text-sm leading-6 text-archive-muted"><a class="font-bold text-archive-green underline" href="${esc(page)}">View the obituary page →</a></p>
+      <p class="mt-2 text-sm leading-6 text-archive-muted">Something wrong? <a class="font-bold text-archive-green underline" href="${esc(edit)}">Correct the details</a></p>
     </div>
 
     <section class="${CARD}" data-wa-panel>
@@ -284,7 +331,7 @@ function successHtml(id, token, isEdit) {
         <button type="button" data-style="en" class="${CHIP}">English</button>
       </div>
       <textarea data-wa-text rows="14" class="${INPUT} font-mono leading-6" aria-label="WhatsApp message"></textarea>
-      <p class="text-xs leading-5 text-archive-muted">You can edit the message above before sending. Delete the last line if you do not want to include the link.</p>
+      <p class="text-xs leading-5 text-archive-muted">You can make small wording changes above before sending. They change only this message, not the website; to correct the details, use “Correct the details” above. Delete the last line if you do not want to include the link.</p>
       <div class="flex flex-wrap gap-3">
         <button type="button" data-copy-msg class="${PRIMARY}">Copy message</button>
         <a data-send-wa target="_blank" rel="noopener" class="${SECONDARY} inline-flex items-center">Send on WhatsApp</a>
@@ -302,18 +349,18 @@ function successHtml(id, token, isEdit) {
   </div>`;
 }
 
-function wireSuccess(root, id, pub, priv) {
+function wireSuccess(root, id, pub, priv, startStyle) {
   const url = `${location.origin}/obituaries/detail/?id=${encodeURIComponent(id)}`;
   const ta = root.querySelector('[data-wa-text]');
   const send = root.querySelector('[data-send-wa]');
   const note = root.querySelector('[data-copy-note]');
   const chips = [...root.querySelectorAll('[data-style]')];
-  let style = 'ru';   // Roman Urdu is the default message style
+  let style = startStyle;
 
   const build = () => {
     ta.value = buildMessage(style, pub, priv, url);
     send.href = whatsappLink(ta.value);
-    chips.forEach(c => { c.style.cssText = c.dataset.style === style ? 'background:#173f31;color:#fbf7ed;border-color:#173f31' : ''; });
+    markStyle(chips, style);
   };
   build();
   chips.forEach(c => c.addEventListener('click', () => { style = c.dataset.style; build(); }));
@@ -360,15 +407,28 @@ export async function mountObituaryForm(root, { mode = 'create', id = '', token 
   const msg = root.querySelector('[data-form-msg]');
   const submitBtn = f.querySelector('button[type="submit"]');
 
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    msg.textContent = '';
-    const { pub, priv: p } = collect(root);
-    const problem = clientCheck(pub);
-    if (problem) { msg.textContent = problem; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-    submitBtn.disabled = true;
-    const label = submitBtn.textContent;
-    submitBtn.textContent = mode === 'edit' ? 'Saving…' : 'Publishing…';
+  let style = 'ru';       // Roman Urdu is the default message style
+  let busy = false;
+  const closePreview = () => {
+    root.querySelector('[data-preview]')?.remove();
+    f.classList.remove('hidden');
+  };
+  // The phone's own Back button should return to the form, not leave the page.
+  window.addEventListener('popstate', () => {
+    if (!root.querySelector('[data-preview]')) return;
+    closePreview();
+    submitBtn.scrollIntoView({ block: 'center' });
+  });
+
+  const publish = async (pub, p) => {
+    const box = root.querySelector('[data-preview]');
+    const confirmBtn = box.querySelector('[data-confirm]');
+    const backBtn = box.querySelector('[data-back]');
+    const err = box.querySelector('[data-preview-msg]');
+    const label = confirmBtn.textContent;
+    busy = true; err.textContent = '';
+    confirmBtn.disabled = backBtn.disabled = true;
+    confirmBtn.textContent = mode === 'edit' ? 'Saving…' : 'Publishing…';
     try {
       let useId = id, useToken = token;
       if (mode === 'edit') {
@@ -380,14 +440,40 @@ export async function mountObituaryForm(root, { mode = 'create', id = '', token 
       }
       savePrivate(useId, p);
       root.innerHTML = successHtml(useId, useToken, mode === 'edit');
-      wireSuccess(root, useId, pub, p);
+      wireSuccess(root, useId, pub, p, style);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      msg.textContent = err.message;
-      msg.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      submitBtn.disabled = false;
-      submitBtn.textContent = label;
-    }
+    } catch (e) {
+      err.textContent = e.message;
+      confirmBtn.disabled = backBtn.disabled = false;
+      confirmBtn.textContent = label;
+    } finally { busy = false; }
+  };
+
+  // Submitting the form only opens the preview; nothing is sent until "Publish".
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    if (busy || root.querySelector('[data-preview]')) return;
+    const { pub, priv: p } = collect(root);
+    const problem = clientCheck(pub);
+    if (problem) { msg.textContent = problem; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+
+    f.classList.add('hidden');
+    f.insertAdjacentHTML('afterend', previewHtml(warningsFor(f, pub), mode));
+    const box = root.querySelector('[data-preview]');
+    const chips = [...box.querySelectorAll('[data-style]')];
+    const pageUrl = mode === 'edit' ? `${location.origin}/obituaries/detail/?id=${encodeURIComponent(id)}` : '';
+    const show = () => {
+      const text = buildMessage(style, pub, p, pageUrl);
+      box.querySelector('[data-preview-text]').textContent = pageUrl ? text : `${text}\n🔗 (the link is added after publishing)`;
+      markStyle(chips, style);
+    };
+    show();
+    chips.forEach(c => c.addEventListener('click', () => { style = c.dataset.style; show(); }));
+    box.querySelector('[data-back]').addEventListener('click', () => history.back());
+    box.querySelector('[data-confirm]').addEventListener('click', () => publish(pub, p));
+    history.pushState({ obitPreview: true }, '');
+    root.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 
   root.querySelector('[data-delete]')?.addEventListener('click', async () => {

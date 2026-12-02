@@ -58,9 +58,18 @@ const clean = (v) => String(v ?? '').trim();
 // ── Relations (free text: "wife of" + "Late Abdul Qadir") ────────────────
 const LATE = /^late\s+/i;
 
+// People often type the short forms; spell them out ("s/o" must not become "s/o of").
+const SHORT_REL = { s: 'son', d: 'daughter', w: 'wife', h: 'husband' };
+function expandShortForms(l) {
+  return l.replace(/\b([sdwh])\s*\/\s*o\b\.?/gi, (m, c) => `${SHORT_REL[c.toLowerCase()]} of`)
+    .replace(/\bof(\s+of\b)+/gi, 'of')
+    .replace(/\s+/g, ' ').trim();
+}
+
 function relLabel(r) {
   let l = clean(r.label).replace(/\s+/g, ' ');
   if (!l && r.rel) l = String(r.rel);              // older records stored a fixed keyword
+  l = expandShortForms(l);
   if (!l) return '';
   return /\bof$/i.test(l) ? l : `${l} of`;
 }
@@ -178,9 +187,9 @@ function romanUrdu(o, priv, url) {
 
   const lines = [
     `Wafaat in ${clean(o.city)}`,                        // headline, like "Demise in Kolkata"
-    'Assalam alaikum wa rahmatullah wa barakatahu',
+    'Assalam alaikum wa rahmatullah wa barakatahu.',
     `Nihayat hi afsos ke sath ittala di ja rahi hai ki ${hon} ${clean(o.name)} ${female ? 'sahiba' : 'sahab'} ka intaqal ho gaya hai${rels ? `, jo ${rels}` : ''}${live}. ` +
-      `Inna lillahe wa inna alaihe rajeoon. Allah pak ${marhoom.toLowerCase()} ki maghfirat farmaye aur unko jannatul firdaus me ala maqam ata farmaey. Aameen`,
+      `Inna lillahe wa inna alaihe rajeoon. Allah pak ${marhoom.toLowerCase()} ki maghfirat farmaye aur unko jannatul firdaus me ala maqam ata farmaey. Aameen.`,
   ];
 
   // Janaza paragraph
@@ -203,10 +212,10 @@ function romanUrdu(o, priv, url) {
     s += ' hogi';
     const burial = clean(o.burial_text);
     if (burial) s += ` aur tadfeen bhi ${RU_BURIAL[burial.toLowerCase()] || burial} hogi`;
-    lines.push(s);
+    lines.push(`${s}.`);
   }
   if (clean(o.message)) lines.push(clean(o.message));
-  lines.push('Aap sabhi hazrat se shirkat aur maghfirat ki dua ki darkhwast hai');
+  lines.push('Aap sabhi hazrat se shirkat aur maghfirat ki dua ki darkhwast hai.');
 
   const contacts = (priv.contacts || []).filter(c => clean(c.number) || clean(c.name));
   if (contacts.length) {
@@ -267,9 +276,9 @@ function hindi(o, priv, url) {
 
   const lines = [
     `${clean(o.city)} में वफ़ात`,
-    'अस्सलामु अलैकुम व रहमतुल्लाहि व बरकातुहू',
+    'अस्सलामु अलैकुम व रहमतुल्लाहि व बरकातुहू।',
     `निहायत अफ़सोस के साथ इत्तिला दी जाती है कि ${hon} ${clean(o.name)} ${female ? 'साहिबा' : 'साहब'} का${when} इंतक़ाल हो गया है${rels ? `, जो ${rels}` : ''}${live}। ` +
-      `इन्ना लिल्लाहि व इन्ना इलैहि राजिऊन। अल्लाह पाक ${marhoom} की मग़फ़िरत फ़रमाए और उन्हें जन्नतुल फ़िरदौस में आला मक़ाम अता फ़रमाए। आमीन`,
+      `इन्ना लिल्लाहि व इन्ना इलैहि राजिऊन। अल्लाह पाक ${marhoom} की मग़फ़िरत फ़रमाए और उन्हें जन्नतुल फ़िरदौस में आला मक़ाम अता फ़रमाए। आमीन।`,
   ];
 
   const from = o.leaves_from_kind === 'residence'
@@ -287,10 +296,10 @@ function hindi(o, priv, url) {
     s += ' होगी';
     const burial = clean(o.burial_text);
     if (burial) s += ` और तदफ़ीन भी ${HI_BURIAL[burial.toLowerCase()] || burial} होगी`;
-    lines.push(s);
+    lines.push(`${s}।`);
   }
   if (clean(o.message)) lines.push(clean(o.message));
-  lines.push('आप सभी हज़रात से शिरकत और मग़फ़िरत की दुआ की दरख़्वास्त है');
+  lines.push('आप सभी हज़रात से शिरकत और मग़फ़िरत की दुआ की दरख़्वास्त है।');
 
   const contacts = (priv.contacts || []).filter(c => clean(c.number) || clean(c.name));
   if (contacts.length) {
