@@ -131,7 +131,7 @@ function formHtml(v, priv, mode, admin) {
       <label class="${LABEL}">Full name with Title *
         <input name="name" maxlength="80" class="${INPUT}" required placeholder="e.g. Haji Shahzad Ahmed" value="${esc(fullName)}"/>
       </label>
-      <p class="${HINT} -mt-2">Write the title with the name if there is one, such as Begum, Haji or Dr. Add “son of”, “wife of” and so on under Family below, not here. If the family does not wish to share a woman’s name, write for example “Wife of Abdul Qadir” and leave that line out of Family.</p>
+      <p class="${HINT} -mt-2">If name not known, use “Wife of …” and do not repeat it under Family.</p>
       <div class="flex flex-wrap items-center gap-5 text-sm font-bold text-archive-muted">
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
@@ -139,7 +139,7 @@ function formHtml(v, priv, mode, admin) {
       </div>
       <div class="grid gap-2">
         <p class="${SUB}">Family</p>
-        <p class="${HINT}"><strong>One relation on each line.</strong> Choose the relation, then type the name. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). For any other relation choose “Other” and type it, such as <em>grandson of</em>. Put “Late” before the name if that person has passed away.</p>
+        <p class="${HINT}">One relation per line. Add “Late” if passed away.</p>
         <div data-rel-rows class="grid gap-3">${rels.map((r, i) => relRowHtml(r, i, v.gender)).join('')}</div>
         <button type="button" data-add-rel class="${CHIP} justify-self-start">+ Add another</button>
       </div>
