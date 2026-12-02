@@ -81,7 +81,7 @@ function relRowHtml(r = {}, i = 0, gender = '') {
   const label = relationPhrase({ label: r.label, rel: r.rel, name: '' });
   const name  = r.late && r.name && !/^late\s/i.test(r.name) ? `Late ${r.name}` : (r.name || '');
   const isOther = label && !(RELATIONS[gender] || []).includes(label.toLowerCase());
-  return `<div data-rel-row class="grid grid-cols-[1fr_auto] items-start gap-2 sm:grid-cols-[190px_1fr_auto]">
+  return `<div data-rel-row class="grid grid-cols-[1fr_auto] items-start gap-2 border border-archive-line bg-archive-cream p-3 sm:grid-cols-[190px_1fr_auto]">
     <div class="col-span-2 grid gap-2 sm:col-span-1">
       <select data-rel-select class="${INPUT}" aria-label="Relation">${relOptionsHtml(gender, label)}</select>
       <input data-rel-other type="text" maxlength="40" class="${INPUT}${isOther ? '' : ' hidden'}" placeholder="e.g. grandson of" aria-label="Type the relation" value="${esc(isOther ? label : '')}"/>
@@ -139,12 +139,11 @@ function formHtml(v, priv, mode, admin) {
         <span>Gender *</span>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="male"${v.gender === 'male' ? ' checked' : ''}/> Male</label>
         <label class="flex items-center gap-2"><input type="radio" name="gender" value="female"${v.gender === 'female' ? ' checked' : ''}/> Female</label>
-        <label class="flex items-center gap-2 font-bold">Age <input name="age" type="number" min="0" max="130" class="${INPUT} w-20" value="${esc(v.age ?? '')}"/></label>
       </div>
       <div class="grid gap-2">
         <p class="${SUB}">Family</p>
         <p class="${HINT}"><strong>One relation on each line.</strong> Choose the relation, then type the name. Example: <em>wife of</em> Late Abdul Qadir · <em>mother of</em> Saif Qadir (Bunty). For any other relation choose “Other” and type it, such as <em>grandson of</em>. Put “Late” before the name if that person has passed away.</p>
-        <div data-rel-rows class="grid gap-2">${rels.map((r, i) => relRowHtml(r, i, v.gender)).join('')}</div>
+        <div data-rel-rows class="grid gap-3">${rels.map((r, i) => relRowHtml(r, i, v.gender)).join('')}</div>
         <button type="button" data-add-rel class="${CHIP} justify-self-start">+ Add another</button>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -254,7 +253,7 @@ function collect(root) {
   const pub = {
     honorific: val('honorific'), name: val('name'), gender: f.elements.gender.value || '',
     relations, city: val('city'), residence_area: val('residence_area'), native_place: val('native_place'),
-    age: val('age'), passed_on: val('passed_on'), janaza_date: val('janaza_date'),
+    passed_on: val('passed_on'), janaza_date: val('janaza_date'),
     janaza_place: val('janaza_place'), janaza_timing: val('janaza_timing'),
     leaves_from_kind: kind === 'none' ? '' : kind,
     leaves_from_other: kind === 'other' ? val('leaves_other') : '',
