@@ -6,13 +6,16 @@ import { obituariesOpen } from './obituary-gate.js';
 // items across every content type (and everything from the last 7 days, if that is more). people and stories have no updated_at
 // column, so they sort by created_at; everything else by updated_at (which
 // defaults to created_at on insert). Obituaries (read through a public
-// function, since the table itself is private) are included by date added.
+// function, since the table itself is private) are included by date added,
+// but only the newest two, so frequent notices don't crowd out the sections
+// that change monthly or quarterly.
 // The band stays hidden on error or when there is nothing to show.
 
 const LIMIT = 5;                       // minimum number of items shown
 const FETCH = 20;                      // how many newest rows to read from each source
 const WINDOW_DAYS = 7;                 // everything added/updated this recently is always shown…
 const MAX_ITEMS = 20;                  // …up to this many
+const MAX_OBITUARIES = 2;              // only the newest obituaries take a slot
 
 const SOURCES = [
   { table: 'people',        label: 'Achiever',     hasUpdated: false, href: r => `/people/detail/?id=${encodeURIComponent(r.id)}` },
@@ -79,10 +82,12 @@ function formatDate(d) {
     .flatMap(r => r.value)
     .filter(it => it.when && !isNaN(it.when) && String(it.row.title || '').trim())
     .sort((a, b) => b.when - a.when);
+  let obituaryCount = 0;
+  const capped = sorted.filter(it => it.src !== OBITUARY_SRC || ++obituaryCount <= MAX_OBITUARIES);
   // Always keep the last week's items; if that is fewer than LIMIT, top up with the newest older ones.
   const cutoff = Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000;
-  const recent = sorted.filter(it => it.when.getTime() >= cutoff).length;
-  const items = sorted.slice(0, Math.min(MAX_ITEMS, Math.max(LIMIT, recent)));
+  const recent = capped.filter(it => it.when.getTime() >= cutoff).length;
+  const items = capped.slice(0, Math.min(MAX_ITEMS, Math.max(LIMIT, recent)));
 
   if (!items.length) return;
 
