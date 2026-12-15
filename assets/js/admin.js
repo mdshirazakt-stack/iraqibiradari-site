@@ -116,14 +116,91 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
         ],
       },
     });
-    quill.getModule('toolbar').addHandler('image', () => {
-      const url = prompt('Enter image URL:');
-      if (url) {
-        const range = quill.getSelection(true);
+    // Image button: pick a picture from the computer (falls back to a URL if the upload fails).
+    quill.getModule('toolbar').addHandler('image', async () => {
+      const range = quill.getSelection(true);
+      const file = await pickImageFile();
+      if (!file) return;
+      try {
+        const url = await uploadSiteImage(file, 'stories');
         quill.insertEmbed(range.index, 'image', url, 'user');
+        quill.setSelection(range.index + 1);
+      } catch (err) {
+        alert('Upload failed: ' + (err.message || err) + '\n\nYou can paste an image link instead.');
+        const url = prompt('Enter image URL:');
+        if (url) quill.insertEmbed(range.index, 'image', url, 'user');
       }
     });
   }
+
+  // ── Image upload (Supabase Storage bucket "site-images", admins only) ──
+  function pickImageFile() {
+    return new Promise(resolve => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/*';
+      inp.onchange = () => resolve(inp.files?.[0] || null);
+      inp.oncancel = () => resolve(null);
+      inp.click();
+    });
+  }
+
+  // Shrinks big photos (longest side 1600px) so pages stay fast; PNGs stay PNG.
+  async function shrinkImage(file) {
+    if (file.type === 'image/gif') {
+      if (file.size > 2 * 1024 * 1024) throw new Error('Animated GIFs must be under 2 MB. Use a still picture or a smaller GIF.');
+      return { blob: file, ext: 'gif' };
+    }
+    const bmp = await createImageBitmap(file).catch(() => null);
+    if (!bmp) throw new Error('This file is not a picture the browser can read.');
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const png = file.type === 'image/png';
+    const blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.86));
+    return { blob, ext: png ? 'png' : 'jpg' };
+  }
+
+  async function uploadSiteImage(file, folder) {
+    if (!file.type.startsWith('image/')) throw new Error('Please choose a picture file.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('That picture is too large (max 25 MB).');
+    const { blob, ext } = await shrinkImage(file);
+    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage.from('site-images')
+      .upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+    if (error) throw new Error(/bucket not found/i.test(error.message)
+      ? 'Image storage is not set up yet (run supabase/site_images_storage.sql).' : error.message);
+    return supabase.storage.from('site-images').getPublicUrl(path).data.publicUrl;
+  }
+
+  // Add a "Choose picture" button above each image-link box.
+  [['coverImageUrl', 'covers'], ['photoUrl', 'portraits'], ['orgLogoUrl', 'logos']].forEach(([name, folder]) => {
+    const input = form.querySelector(`[name="${name}"]`);
+    if (!input) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mt-2 w-full rounded-lg bg-archive-green px-3 py-2 text-xs font-black uppercase tracking-[0.1em] text-white hover:opacity-90 disabled:opacity-60';
+    btn.textContent = 'Choose picture from computer';
+    const note = document.createElement('p');
+    note.className = 'mt-1 text-xs text-archive-muted';
+    btn.addEventListener('click', async () => {
+      const file = await pickImageFile();
+      if (!file) return;
+      btn.disabled = true; note.textContent = 'Uploading…';
+      try {
+        input.value = await uploadSiteImage(file, folder);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        note.textContent = 'Uploaded. Save the entry to keep it.';
+      } catch (err) {
+        note.textContent = 'Upload failed: ' + (err.message || err);
+      }
+      btn.disabled = false;
+    });
+    input.before(btn, note);
+    input.classList.add('mt-2');
+  });
 
   // ── State ────────────────────────────────────────────────────────────
   let currentType          = 'events';
