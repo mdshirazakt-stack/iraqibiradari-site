@@ -1,3 +1,4 @@
+import { enableLightbox } from './lightbox.js';
 import { createSupabaseClient, withTimeout } from './supabase-config.js';
 import { recordView, showFooterViews } from './views.js?v=20261125';
 import { mountEngagement } from './engage.js';
@@ -44,7 +45,7 @@ import { mountEngagement } from './engage.js';
 
     ${story.cover_image_url ? `
     <div style="max-height:420px;overflow:hidden">
-      <img src="${escapeHtml(story.cover_image_url)}" alt="${escapeHtml(story.title)}"
+      <img data-lightbox src="${escapeHtml(story.cover_image_url)}" alt="${escapeHtml(story.title)}"
         class="w-full object-cover" style="max-height:420px"
         onerror="this.parentElement.remove()"/>
     </div>` : ''}
@@ -104,6 +105,7 @@ import { mountEngagement } from './engage.js';
 
   `;
 
+  enableLightbox(main);
   mountEngagement(main.querySelector('[data-engage]'), 'culture', id);
 
   recordView('culture', id).then(n => showFooterViews(n, 'read'));   // counts this read, shows the total in the footer

@@ -1,3 +1,4 @@
+import { enableLightbox } from './lightbox.js';
 import { createSupabaseClient, withTimeout } from './supabase-config.js';
 import { recordView, showFooterViews } from './views.js?v=20261125';
 import { mountEngagement } from './engage.js';
@@ -51,7 +52,7 @@ import { mountEngagement } from './engage.js';
 
           ${person.photo_url ? `
           <div class="shrink-0">
-            <img src="${escapeHtml(person.photo_url)}" alt="${escapeHtml(person.title)}"
+            <img data-lightbox src="${escapeHtml(person.photo_url)}" alt="${escapeHtml(person.title)}"
               class="h-36 w-36 rounded object-cover border-2 border-archive-goldSoft md:h-44 md:w-44"
               onerror="this.style.display='none'"/>
           </div>` : ''}
@@ -91,6 +92,7 @@ import { mountEngagement } from './engage.js';
 
   `;
 
+  enableLightbox(main);
   mountEngagement(main.querySelector('[data-engage]'), 'people', id);
 
   recordView('people', id).then(n => showFooterViews(n, 'view'));   // counts this view, shows the total in the footer
