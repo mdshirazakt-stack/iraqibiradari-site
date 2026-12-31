@@ -153,13 +153,20 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     }
     const bmp = await createImageBitmap(file).catch(() => null);
     if (!bmp) throw new Error('This file is not a picture the browser can read.');
-    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    // Limit the WIDTH to 1600 px (not the longest side), so tall document images such as
+    // a scanned page keep their text readable. Only absurdly tall images are shrunk further.
+    const scale = Math.min(1, 1600 / bmp.width, 20000 / bmp.height);
     const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * scale);
-    c.height = Math.round(bmp.height * scale);
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const png = file.type === 'image/png';
-    const blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.86));
+    let blob = await new Promise(r => c.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.86));
+    // The storage folder accepts 10 MB per file; a huge PNG falls back to JPEG.
+    if (png && blob.size > 9.5 * 1024 * 1024) {
+      blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      return { blob, ext: 'jpg' };
+    }
     return { blob, ext: png ? 'png' : 'jpg' };
   }
 

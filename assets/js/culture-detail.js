@@ -105,6 +105,7 @@ import { mountEngagement } from './engage.js';
 
   `;
 
+  main.querySelectorAll('.prose-body img').forEach(i => i.setAttribute('data-lightbox', ''));
   enableLightbox(main);
   mountEngagement(main.querySelector('[data-engage]'), 'culture', id);
 
