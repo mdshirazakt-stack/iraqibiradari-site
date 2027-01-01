@@ -975,7 +975,7 @@ consentForm?.addEventListener('submit', async e => {
     mobile:            str(data, 'mobile'),
     native_location:   str(data, 'native_location'),
     current_location:  str(data, 'current_location'),
-    akt_profile_url:   str(data, 'akt_profile_url') || null,
+    akt_profile_url:   str(data, 'akt_profile_url'),
     policy_agreed_at:  new Date().toISOString(),
     policy_version:    POLICY_VERSION,
   };
