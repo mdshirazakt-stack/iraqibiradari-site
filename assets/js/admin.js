@@ -658,6 +658,16 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       if (!error) logAdminActivity('notes_save', 'matrimony', id);
       setStatus(error ? error.message : 'Notes saved.');
     }
+    if (btn.dataset.matrimonyAction === 'photo-remove') {
+      const img  = card.querySelector('img[data-admin-photo]');
+      const path = img?.dataset.adminPhoto;
+      if (!path || !confirm('Remove this photo from the profile? The member can upload a new one.')) return;
+      await supabase.storage.from('matrimony-photos').remove([path]);
+      const { error } = await supabase.from('matrimony_profiles')
+        .update({ photo_path: null, updated_at: new Date().toISOString() }).eq('id', id);
+      if (!error) logAdminActivity('photo_remove', 'matrimony', id);
+      setStatus(error ? error.message : 'Photo removed.');
+    }
     if (btn.dataset.matrimonyAction === 'akt-verify') {
       const { error } = await supabase.from('matrimony_profiles')
         .update({ akt_verified: true, updated_at: new Date().toISOString() }).eq('id', id);
@@ -1944,6 +1954,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     }
     if (error) { matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">${escapeHtml(error.message)}</div>`; return; }
     matrimonyList.innerHTML = (data || []).map(matrimonyCard).join('') || '<div class="border border-archive-line bg-archive-cream p-5 text-archive-muted">No matrimony submissions yet.</div>';
+    hydrateAdminPhotos();
   }
 
   function consentRow(row) {
@@ -2174,6 +2185,17 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     });
   });
 
+  // Candidate photos live in a private bucket: sign the links after the list renders
+  async function hydrateAdminPhotos() {
+    const imgs = Array.from(matrimonyList.querySelectorAll('img[data-admin-photo]'));
+    if (!imgs.length) return;
+    const paths = [...new Set(imgs.map(i => i.dataset.adminPhoto))];
+    const { data } = await supabase.storage.from('matrimony-photos').createSignedUrls(paths, 3600);
+    const map = {};
+    (data || []).forEach(d => { if (d.signedUrl) map[d.path] = d.signedUrl; });
+    imgs.forEach(i => { if (map[i.dataset.adminPhoto]) i.src = map[i.dataset.adminPhoto]; });
+  }
+
   function matrimonyCard(row) {
     const isProfile = currentMatrimonyType === 'matrimony_profiles';
     const title     = isProfile ? row.candidate_name : row.seeker_name;
@@ -2220,6 +2242,15 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
           ${details.map(([l,v]) => v ? `<div class="border border-archive-line bg-white p-4"><dt class="text-xs font-black uppercase tracking-[0.12em] text-archive-gold">${escapeHtml(l)}</dt><dd class="mt-2 text-sm leading-6 text-archive-muted">${l==='Photograph' ? photoLink(v) : escapeHtml(v)}</dd></div>` : '').join('')}
           ${row.browser_hint ? `<div class="border border-archive-line bg-white p-4"><dt class="text-xs font-black uppercase tracking-[0.12em] text-archive-gold">Device hint</dt><dd class="mt-2 text-sm leading-6 text-archive-muted">${escapeHtml(row.browser_hint)}</dd></div>` : ''}
         </dl>
+        ${isProfile && row.photo_path ? `
+        <div class="mt-4 flex items-center gap-4 border border-archive-line bg-white p-3">
+          <img data-admin-photo="${escapeHtml(row.photo_path)}" alt="Candidate photo" class="h-36 w-28 rounded border border-archive-line object-cover object-top bg-archive-paper"/>
+          <div>
+            <p class="text-xs font-black uppercase tracking-[0.12em] text-archive-gold">Uploaded photo</p>
+            <p class="mt-1 text-xs text-archive-muted">Shown to signed-in members once the profile is approved. Remove it if it is inappropriate or not the candidate's.</p>
+            <button data-matrimony-action="photo-remove" class="mt-2 border border-red-300 bg-red-50 px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-red-700 hover:bg-red-100" type="button">Remove photo</button>
+          </div>
+        </div>` : ''}
         <label class="mt-4 grid gap-2 text-sm font-bold text-archive-muted">Private admin notes
           <textarea data-admin-notes rows="3" class="border border-archive-line bg-white p-3 text-archive-ink">${escapeHtml(row.admin_notes||'')}</textarea>
         </label>

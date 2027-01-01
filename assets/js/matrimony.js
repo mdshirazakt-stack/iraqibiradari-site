@@ -591,7 +591,7 @@ async function loadSubsDetailed() {
   // Try with extended columns first (requires matrimony_submissions_migration.sql)
   const [pRes, rRes] = await Promise.all([
     supabase.from('matrimony_profiles')
-      .select('id,candidate_name,candidate_gender,marital_status,status,created_at,updated_at,closed_on,admin_feedback,meta')
+      .select('id,candidate_name,candidate_gender,marital_status,status,created_at,updated_at,closed_on,admin_feedback,meta,photo_path')
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: true }),
     supabase.from('matrimony_requirements')
@@ -609,6 +609,8 @@ async function loadSubsDetailed() {
 
   subs.candidates  = pData;
   subs.requirement = rData;
+  const pm = await signPhotos(pData.map(c => c.photo_path));
+  subs.candidates.forEach(c => { c.photo_src = c.photo_path ? (pm[c.photo_path] || '') : ''; });
   updateSubsBadge();
 }
 
@@ -775,6 +777,7 @@ function renderMySubsList() {
       status: c.status || 'new',
       submittedOn: c.created_at, updatedOn: c.updated_at,
       closedOn: c.closed_on, adminFeedback: c.admin_feedback, meta: c.meta,
+      photoSrc: c.photo_src || '',
     }));
   } else if (subs.requirement) {
     const r = subs.requirement;
@@ -808,6 +811,7 @@ function renderMySubsList() {
     if (act === 'edit')   btn.addEventListener('click', () => showStage(kind === 'candidate' ? 'candidate' : 'requirement'));
     if (act === 'close')  btn.addEventListener('click', () => openCloseModal(kind, id));
     if (act === 'reopen') btn.addEventListener('click', () => doReopen(kind, id));
+    if (act === 'photo')  btn.addEventListener('click', () => pickPhotoFor(id));
   });
 }
 
@@ -823,6 +827,10 @@ function subRowHtml(item) {
       <span class="sbadge ${st.cls}">${st.label}</span>
       <span class="sub-row__dates">Submitted ${esc(dateStr)}</span>
     </div>
+    ${item.kind === 'candidate' ? `<div style="display:flex;align-items:center;gap:12px;margin:6px 0 4px">
+      ${item.photoSrc ? `<img src="${esc(item.photoSrc)}" alt="" style="width:56px;height:72px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid #e6d9b0"/>` : `<div style="width:56px;height:72px;border-radius:6px;border:1px dashed #d8c9a0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#a09080;text-align:center">No photo</div>`}
+      ${!isClosed ? `<button class="abt abt-ghost" data-act="photo" data-id="${esc(item.id)}" data-kind="candidate">${item.photoSrc ? 'Change photo' : 'Add photo'}</button>` : ''}
+    </div>` : ''}
     <div class="sub-row__name">${esc(item.title)}</div>
     <div class="sub-row__sub">${esc(item.subtitle)}</div>
     ${item.adminFeedback ? `<div class="sub-row__fb"><strong>Admin feedback:</strong> ${esc(item.adminFeedback)}</div>` : ''}
@@ -927,6 +935,30 @@ async function doClose(kind, id, statusId, note) {
   renderMySubsList();
 }
 
+function pickPhotoFor(profileId) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const c = subs.candidates.find(x => x.id === profileId);
+    try {
+      const path = await uploadPhoto(file);
+      const { error } = await supabase.from('matrimony_profiles')
+        .update({ photo_path: path }).eq('id', profileId).eq('user_id', currentUser.id);
+      if (error) { await removePhotoObject(path); throw new Error(error.message); }
+      await removePhotoObject(c?.photo_path);
+      logActivity('photo_upload', { profile_id: profileId });
+      browseData = []; // refresh listings next time
+      await loadSubsDetailed();
+      renderMySubsList();
+    } catch (err) {
+      alert('Could not upload the photo: ' + err.message);
+    }
+  };
+  input.click();
+}
+
 async function doReopen(kind, id) {
   const table = kind === 'candidate' ? 'matrimony_profiles' : 'matrimony_requirements';
   const { error } = await supabase.from(table).update({
@@ -999,6 +1031,18 @@ candidateForm?.addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Submitting…';
   candErr?.classList.add('hidden'); candOk?.classList.add('hidden');
 
+  // Upload the photo first (if one was chosen)
+  let photoPath = null;
+  const photoFile = document.getElementById('cand-photo')?.files?.[0];
+  if (photoFile) {
+    try { photoPath = await uploadPhoto(photoFile); }
+    catch (err) {
+      btn.disabled = false; btn.textContent = 'Submit candidate details →';
+      if (candErr) { candErr.textContent = 'Photo: ' + err.message; candErr.classList.remove('hidden'); }
+      return;
+    }
+  }
+
   const payload = {
     user_id:                   currentUser.id,
     candidate_name:            str(data, 'candidate_name'),
@@ -1016,7 +1060,7 @@ candidateForm?.addEventListener('submit', async e => {
     relationship_to_candidate: str(data, 'relationship_to_candidate') || null,
     phone_whatsapp:            str(data, 'phone_whatsapp'),
     akt_profile_url:           str(data, 'akt_profile_url') || null,
-    photo_url:                 str(data, 'photo_url') || null,
+    photo_path:                photoPath,
     consent_confirmed:         true,
     status:                    'new',
     published:                 false,
@@ -1025,9 +1069,15 @@ candidateForm?.addEventListener('submit', async e => {
   const { data: inserted, error } = await supabase.from('matrimony_profiles').insert(payload).select('id,candidate_name,candidate_gender,marital_status').single();
 
   btn.disabled = false; btn.textContent = 'Submit candidate details →';
-  if (error) { if (candErr) { candErr.textContent = error.message; candErr.classList.remove('hidden'); } return; }
+  if (error) {
+    await removePhotoObject(photoPath); // don't leave an orphan upload behind
+    if (candErr) { candErr.textContent = error.message; candErr.classList.remove('hidden'); }
+    return;
+  }
 
   logActivity('candidate_submit', { name: payload.candidate_name });
+  candidateForm.reset();
+  const prevEl = document.getElementById('cand-photo-preview'); if (prevEl) prevEl.style.display = 'none';
   if (candOk) { candOk.textContent = 'Candidate profile submitted — returning to dashboard…'; candOk.classList.remove('hidden'); }
   subs.candidates.push(inserted || { id: 'new', candidate_name: payload.candidate_name });
   setTimeout(() => renderGate(), 1200);
@@ -1106,15 +1156,14 @@ async function openBrowse() {
   if (!browseData.length) {
     if (browseGrid) browseGrid.innerHTML = `<div class="bg-archive-paper p-12 text-center text-sm text-archive-muted" style="grid-column:1/-1">Loading listings…</div>`;
 
-    const [profileRes, slRes] = await Promise.all([
-      withTimeout(
-        supabase.from('matrimony_profiles')
-          .select('id,candidate_name,initials,candidate_gender,marital_status,education,profession,native_location,current_location,dob,contact_person_name,relationship_to_candidate,akt_profile_url,akt_verified')
-          .eq('status', 'approved')
-          .order('created_at', { ascending: false })
-      ),
-      supabase.from('matrimony_shortlists').select('profile_id').eq('user_id', currentUser.id),
-    ]);
+    const BROWSE_COLS = 'id,candidate_name,initials,candidate_gender,marital_status,education,profession,native_location,current_location,dob,contact_person_name,relationship_to_candidate,akt_profile_url,akt_verified';
+    const fetchProfiles = cols => withTimeout(
+      supabase.from('matrimony_profiles').select(cols).eq('status', 'approved').order('created_at', { ascending: false })
+    );
+    const slPromise = supabase.from('matrimony_shortlists').select('profile_id').eq('user_id', currentUser.id);
+    let profileRes = await fetchProfiles(BROWSE_COLS + ',photo_path');
+    if (profileRes.error) profileRes = await fetchProfiles(BROWSE_COLS); // photo column not created yet
+    const slRes = await slPromise;
     const { data, error } = profileRes;
     shortlistedIds = new Set((slRes.data || []).map(r => r.profile_id));
 
@@ -1122,9 +1171,11 @@ async function openBrowse() {
       if (browseGrid) browseGrid.innerHTML = `<div class="bg-archive-paper p-12 text-center text-sm text-red-700" style="grid-column:1/-1">${esc(error.message)}</div>`;
       return;
     }
+    const photoMap = await signPhotos((data || []).map(p => p.photo_path));
 
     browseData = (data || []).map(p => ({
       ...p,
+      photo_src: p.photo_path ? (photoMap[p.photo_path] || '') : '',
       marital_status: normMs(p.marital_status),
       age: p.dob ? Math.floor((Date.now() - new Date(p.dob).getTime()) / (365.25 * 86400000)) : null,
     }));
@@ -1175,8 +1226,9 @@ function renderBrowseGrid() {
     const heartSvg = (on) => `<svg width="15" height="15" viewBox="0 0 24 24" fill="${on?'#c07060':'none'}" stroke="${on?'#c07060':'#a09080'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
     return `
     <article class="cand-card" onclick="window.__openDetail('${esc(c.id)}')" style="cursor:pointer">
+      ${c.photo_src ? `<img class="cand-photo" src="${esc(c.photo_src)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}" loading="lazy"/>` : ''}
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-        <div class="cand-av">${esc(initials)}</div>
+        ${c.photo_src ? '<div></div>' : `<div class="cand-av">${esc(initials)}</div>`}
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
           <span class="cand-badge cand-badge-${esc(ms)}">${badgeTxt}</span>
           ${aktBadge}
@@ -1257,9 +1309,12 @@ async function loadDetail(profileId) {
   const badgeTxt = cap(ms);
   const dobLabel = c.dob ? new Date(c.dob + 'T00:00:00').toLocaleDateString('en-IN', { day:'numeric', month:'long', year:'numeric' }) : '';
 
+  const heroPhoto = c.photo_path ? (await signPhotos([c.photo_path]))[c.photo_path] : '';
   if (detailHeroBody) detailHeroBody.innerHTML = `
     <div style="display:flex;align-items:flex-start;gap:24px;flex-wrap:wrap">
-      <div class="m-avatar m-avatar--lg">${esc(initials)}</div>
+      ${heroPhoto
+        ? `<img src="${esc(heroPhoto)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}" style="width:140px;height:180px;object-fit:cover;object-position:top;border-radius:8px;border:2px solid rgba(234,215,162,.5);background:#f3ead8"/>`
+        : `<div class="m-avatar m-avatar--lg">${esc(initials)}</div>`}
       <div>
         <h1 class="font-display text-3xl font-bold text-white">${esc(c.candidate_name || initials)}</h1>
         <p class="mt-1 text-sm font-bold text-archive-goldSoft">${esc(c.candidate_gender || '')}${age ? `, ${age} years` : ''}</p>
@@ -1322,6 +1377,64 @@ async function loadDetail(profileId) {
       ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="m-btn m-btn-primary" style="justify-content:center;text-decoration:none">Contact on WhatsApp →</a>` : ''}
     </div>`;
 }
+
+// ── Candidate photos (private bucket, signed links for signed-in members) ──────
+const PHOTO_BUCKET = 'matrimony-photos';
+
+// Resize in the browser (longest side 1200px, JPEG) so uploads stay small
+async function shrinkPhoto(file) {
+  if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('Please choose a JPG, PNG or WebP picture.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('That picture is too large (over 20 MB). Please choose a smaller one.');
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  if (!bmp) throw new Error('This file is not a picture the browser can read.');
+  const scale = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width  = Math.max(1, Math.round(bmp.width * scale));
+  c.height = Math.max(1, Math.round(bmp.height * scale));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Could not process that picture.');
+  return blob;
+}
+
+async function uploadPhoto(file) {
+  const blob = await shrinkPhoto(file);
+  const rand = Math.random().toString(36).slice(2, 8);
+  const path = `${currentUser.id}/${Date.now()}-${rand}.jpg`;
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+async function removePhotoObject(path) {
+  if (!path) return;
+  try { await supabase.storage.from(PHOTO_BUCKET).remove([path]); } catch (_) {}
+}
+
+// Returns { path: signedUrl } for every path given (6-hour links)
+async function signPhotos(paths) {
+  const list = [...new Set((paths || []).filter(Boolean))];
+  if (!list.length) return {};
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(list, 6 * 3600);
+  if (error || !data) return {};
+  const map = {};
+  data.forEach(d => { if (d.signedUrl) map[d.path] = d.signedUrl; });
+  return map;
+}
+
+// Preview under the candidate form's file input
+document.getElementById('cand-photo')?.addEventListener('change', e => {
+  const f = e.target.files?.[0];
+  const prev = document.getElementById('cand-photo-preview');
+  const err  = document.getElementById('cand-photo-err');
+  if (err) err.classList.add('hidden');
+  if (!f) { if (prev) prev.style.display = 'none'; return; }
+  if (!/^image\/(jpeg|png|webp)$/i.test(f.type)) {
+    if (err) { err.textContent = 'Please choose a JPG, PNG or WebP picture.'; err.classList.remove('hidden'); }
+    e.target.value = ''; if (prev) prev.style.display = 'none'; return;
+  }
+  if (prev) { prev.src = URL.createObjectURL(f); prev.style.display = 'block'; }
+});
 
 // ── Utilities ──────────────────────────────────────────────────────────────────
 function str(fd, k) { return String(fd.get(k) || '').trim(); }
