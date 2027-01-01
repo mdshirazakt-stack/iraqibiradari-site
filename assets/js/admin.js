@@ -1870,6 +1870,13 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     if (!matrimonyList) return;
     updateMatrimonyTypeButtons();
 
+    // ── Members tab (site admin only) ──
+    if (currentMatrimonyType === 'members') {
+      if (currentAdminRole !== 'superadmin') { matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">Members management is available to the site admin only.</div>`; return; }
+      await renderMembers(true);
+      return;
+    }
+
     // ── Consents tab ──
     if (currentMatrimonyType === 'consents') {
       matrimonyList.innerHTML = `<div class="p-5 text-archive-muted text-sm">Loading consent records…</div>`;
@@ -1980,6 +1987,193 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     </div>`;
   }
 
+  // ── Matrimony: Members (site admin only) ──────────────────────────────
+  // Users, activity, AKT-link review (accept/reject + email) and block/unblock.
+  let membersCache = null;       // { members, stats }
+  let memberFilter = 'all';
+  let memberSearch = '';
+  let membersNotice = '';
+
+  function memberState(m) {
+    if (m.is_blocked) return 'blocked';
+    const st = m.akt_link_status || 'none';
+    if ((st === 'none' || st === 'rejected') && m.akt_deadline_at && Date.now() > new Date(m.akt_deadline_at).getTime()) return 'overdue';
+    return st; // none | pending | accepted | rejected
+  }
+
+  const fmtIst = iso => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '—';
+  function leftText(iso) {
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return `overdue by ${Math.max(1, Math.round(-ms / 3600000))}h`;
+    const h = Math.floor(ms / 3600000);
+    return h >= 1 ? `${h}h left` : `${Math.max(1, Math.floor(ms / 60000))}m left`;
+  }
+
+  async function renderMembers(refetch = true) {
+    if (refetch || !membersCache) {
+      matrimonyList.innerHTML = `<div class="p-5 text-archive-muted text-sm">Loading members…</div>`;
+      try {
+        const [mRes, aRes] = await withTimeout(Promise.all([
+          supabase.from('matrimony_members').select('*').order('created_at', { ascending: false }).limit(1000),
+          supabase.from('matrimony_activity_log').select('user_id,event_type,created_at').order('created_at', { ascending: false }).limit(5000),
+        ]));
+        if (mRes.error) throw new Error(mRes.error.message);
+        const stats = {};
+        (aRes.data || []).forEach(a => {
+          const s = stats[a.user_id] || (stats[a.user_id] = { last: a.created_at, logins: 0, views: 0, shortlists: 0, total: 0 });
+          s.total++;
+          if (a.event_type === 'login') s.logins++;
+          else if (a.event_type === 'profile_view') s.views++;
+          else if (a.event_type === 'shortlist_add') s.shortlists++;
+        });
+        membersCache = { members: mRes.data || [], stats };
+      } catch (err) {
+        matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">⏱ ${escapeHtml(err.message)}</div>`;
+        return;
+      }
+    }
+
+    const { members, stats } = membersCache;
+    const counts = { all: members.length, none: 0, pending: 0, accepted: 0, rejected: 0, blocked: 0, overdue: 0 };
+    members.forEach(m => { counts[memberState(m)]++; });
+
+    const q = memberSearch.trim().toLowerCase();
+    const list = members.filter(m => {
+      if (memberFilter !== 'all' && memberState(m) !== memberFilter) return false;
+      if (!q) return true;
+      return [m.full_name, m.user_email, m.mobile, m.native_location, m.current_location].some(v => String(v || '').toLowerCase().includes(q));
+    });
+
+    const tile = (key, label) => `<button type="button" data-mem-filter="${key}" class="border ${memberFilter === key ? 'border-archive-gold bg-white' : 'border-archive-line bg-archive-cream'} px-4 py-2 text-left">
+        <span class="block text-lg font-black text-archive-green leading-none">${counts[key]}</span>
+        <span class="block mt-1 text-[10px] font-black uppercase tracking-[.1em] text-archive-muted">${label}</span></button>`;
+
+    matrimonyList.innerHTML = `
+      ${membersNotice ? `<div class="border border-archive-gold bg-archive-paper px-4 py-3 text-sm text-archive-ink">${escapeHtml(membersNotice)}</div>` : ''}
+      <div class="flex flex-wrap gap-2">
+        ${tile('all', 'All members')}${tile('none', 'No link yet')}${tile('overdue', 'Overdue (blocked)')}${tile('pending', 'Link pending review')}${tile('accepted', 'Accepted')}${tile('rejected', 'Rejected')}${tile('blocked', 'Blocked by admin')}
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <input data-mem-search type="search" value="${escapeHtml(memberSearch)}" placeholder="Search name, email, mobile, place…" class="min-w-[260px] flex-1 border border-archive-line bg-white px-3 py-2 text-sm"/>
+        <button type="button" data-mem-refresh class="border border-archive-gold px-3 py-2 text-xs font-black uppercase tracking-[.12em] text-archive-green">Refresh</button>
+        <span class="text-xs text-archive-muted">${list.length} shown</span>
+      </div>
+      ${list.length ? list.map(m => memberCard(m, stats[m.user_id])).join('') : `<div class="border border-archive-line bg-archive-cream p-5 text-archive-muted">No members match.</div>`}`;
+    const si = matrimonyList.querySelector('[data-mem-search]');
+    if (si && document.activeElement !== si && q) { /* keep focus behaviour simple */ }
+  }
+
+  function memberCard(m, s) {
+    const state = memberState(m);
+    const st = m.akt_link_status || 'none';
+    const pill = (txt, cls) => `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${cls}">${escapeHtml(txt)}</span>`;
+    const aktPill = { none: pill('No AKT link', 'text-slate-600 bg-slate-100'), pending: pill('AKT pending', 'text-amber-700 bg-amber-50'), accepted: pill('AKT accepted', 'text-green-700 bg-green-50'), rejected: pill('AKT rejected', 'text-red-700 bg-red-50') }[st] || '';
+    const flags = (m.is_blocked ? pill('Blocked by admin', 'text-red-800 bg-red-100') : '') + (state === 'overdue' ? pill('Access paused · overdue', 'text-red-800 bg-red-100') : '');
+    const hasLink = !!(m.akt_profile_url || '').trim();
+    const deadlineLine = (st === 'none' || st === 'rejected') && m.akt_deadline_at
+      ? `<span class="${state === 'overdue' ? 'text-red-700 font-bold' : ''}">Link deadline: ${escapeHtml(fmtIst(m.akt_deadline_at))} (${escapeHtml(leftText(m.akt_deadline_at))})</span>` : '';
+    const emailLine = (st === 'accepted' || st === 'rejected')
+      ? (m.akt_email_sent_at ? `Email sent ${escapeHtml(fmtIst(m.akt_email_sent_at))}` : (m.akt_email_error ? `<span class="text-red-700 font-bold">Email failed: ${escapeHtml(m.akt_email_error)}</span>` : '<span class="text-amber-700 font-bold">Email not sent yet</span>')) : '';
+    const btn = (action, label, cls) => `<button type="button" data-mem-action="${action}" data-uid="${escapeHtml(m.user_id)}" class="border px-3 py-2 text-xs font-black uppercase tracking-[.12em] ${cls}">${label}</button>`;
+    return `<article class="border border-archive-line bg-archive-cream px-5 py-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="font-black text-archive-green text-base">${escapeHtml(m.full_name || '—')}</h3>${aktPill}${flags}
+      </div>
+      <p class="mt-1 text-sm text-archive-muted">${escapeHtml(m.user_email || '—')} · <a class="underline" href="tel:${escapeHtml(m.mobile || '')}">${escapeHtml(m.mobile || '—')}</a> · ${escapeHtml([m.current_location, m.native_location && 'native ' + m.native_location].filter(Boolean).join(' · '))}</p>
+      <p class="mt-1 text-xs text-archive-muted">Joined ${escapeHtml(fmtIst(m.created_at))} · Last active ${escapeHtml(s ? fmtIst(s.last) : '—')} · ${s ? `${s.logins} logins · ${s.views} profile views · ${s.shortlists} shortlists` : 'no activity logged'}</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2 border border-blue-100 bg-blue-50 px-4 py-2.5">
+        <span class="text-xs font-black uppercase tracking-[.12em] text-blue-700">AKT link</span>
+        ${hasLink ? `<a href="${escapeHtml(m.akt_profile_url)}" target="_blank" rel="noopener" class="flex-1 text-xs font-bold text-blue-700 underline underline-offset-2 break-all">${escapeHtml(m.akt_profile_url)}</a>` : '<span class="flex-1 text-xs text-archive-muted">— none shared —</span>'}
+      </div>
+      ${(deadlineLine || emailLine || m.akt_review_note || m.blocked_reason) ? `<p class="mt-2 text-xs text-archive-muted leading-6">${[deadlineLine, m.akt_review_note && 'Review note: ' + escapeHtml(m.akt_review_note), m.blocked_reason && 'Block reason: ' + escapeHtml(m.blocked_reason), emailLine].filter(Boolean).join('<br>')}</p>` : ''}
+      <div class="mt-3 flex flex-wrap gap-2">
+        ${hasLink && st !== 'accepted' ? btn('accept', 'Accept link', 'border-green-300 bg-green-50 text-green-700 hover:bg-green-100') : ''}
+        ${hasLink && st !== 'rejected' ? btn('reject', 'Reject link', 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100') : ''}
+        ${(st === 'accepted' || st === 'rejected') ? btn('resend', 'Resend email', 'border-archive-line bg-white text-archive-muted') : ''}
+        ${m.is_blocked ? btn('unblock', 'Unblock', 'border-archive-gold bg-archive-gold text-archive-ink') : btn('block', 'Block', 'border-red-300 bg-white text-red-700 hover:bg-red-50')}
+      </div>
+    </article>`;
+  }
+
+  async function sendAktDecisionEmail(uid) {
+    try {
+      const { data, error } = await supabase.functions.invoke('matrimony-akt-decision', { body: { user_id: uid } });
+      if (error) {
+        let detail = error.message;
+        try { const j = await error.context?.json?.(); if (j) detail = j.detail || j.error || detail; } catch (_) {}
+        return `Email NOT sent: ${detail}`;
+      }
+      if (data?.sent) return 'Email sent to the member.';
+      return `Email skipped: ${data?.skipped || 'unknown reason'}.`;
+    } catch (err) { return `Email NOT sent: ${err.message}`; }
+  }
+
+  matrimonyList?.addEventListener('click', async (e) => {
+    if (currentMatrimonyType !== 'members') return;
+    const f = e.target.closest('[data-mem-filter]');
+    if (f) { memberFilter = f.dataset.memFilter; membersNotice = ''; await renderMembers(false); return; }
+    if (e.target.closest('[data-mem-refresh]')) { membersNotice = ''; await renderMembers(true); return; }
+
+    const btn = e.target.closest('button[data-mem-action]');
+    if (!btn) return;
+    const uid = btn.dataset.uid;
+    const m = membersCache?.members.find(x => x.user_id === uid);
+    if (!m) return;
+    const action = btn.dataset.memAction;
+    const now = new Date().toISOString();
+    const in72h = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+    let patch = null, notice = '', sendEmail = false, logName = null;
+
+    if (action === 'accept') {
+      if (!confirm(`Accept ${m.full_name}'s AKT link and email them?`)) return;
+      patch = { akt_link_status: 'accepted', akt_reviewed_at: now, akt_review_note: null };
+      sendEmail = true; logName = 'akt_accept';
+    } else if (action === 'reject') {
+      const note = prompt(`Reject ${m.full_name}'s AKT link.\nOptional note for the member (included in the email). Press Cancel to abort:`, '');
+      if (note === null) return;
+      patch = { akt_link_status: 'rejected', akt_reviewed_at: now, akt_review_note: note.trim() || null, akt_deadline_at: in72h };
+      sendEmail = true; logName = 'akt_reject';
+    } else if (action === 'resend') {
+      btn.disabled = true;
+      membersNotice = `${m.full_name}: ` + await sendAktDecisionEmail(uid);
+      await renderMembers(true); return;
+    } else if (action === 'block') {
+      const reason = prompt(`Block ${m.full_name} from the matrimony section.\nReason (shown to the member). Press Cancel to abort:`, '');
+      if (reason === null) return;
+      patch = { is_blocked: true, blocked_reason: reason.trim() || null, blocked_at: now };
+      notice = `${m.full_name} is now blocked.`; logName = 'member_block';
+    } else if (action === 'unblock') {
+      if (!confirm(`Unblock ${m.full_name}?`)) return;
+      patch = { is_blocked: false, blocked_reason: null, blocked_at: null };
+      // If they were also past the AKT deadline, give a fresh 72 hours so they aren't re-blocked instantly
+      if (memberState({ ...m, is_blocked: false }) === 'overdue') patch.akt_deadline_at = in72h;
+      notice = `${m.full_name} is unblocked.`; logName = 'member_unblock';
+    }
+    if (!patch) return;
+
+    btn.disabled = true;
+    const { error } = await supabase.from('matrimony_members').update(patch).eq('user_id', uid);
+    if (error) { membersNotice = `Could not save: ${error.message}`; await renderMembers(false); return; }
+    logAdminActivity(logName, 'matrimony', uid, m.full_name);
+    membersNotice = notice;
+    if (sendEmail) {
+      const res = await sendAktDecisionEmail(uid);
+      membersNotice = `${m.full_name}: link ${patch.akt_link_status}. ${res}`;
+    }
+    await renderMembers(true);
+  });
+
+  matrimonyList?.addEventListener('input', (e) => {
+    const si = e.target.closest('[data-mem-search]');
+    if (!si || currentMatrimonyType !== 'members') return;
+    memberSearch = si.value;
+    const pos = si.selectionStart;
+    renderMembers(false).then(() => {
+      const n = matrimonyList.querySelector('[data-mem-search]');
+      if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+    });
+  });
+
   function matrimonyCard(row) {
     const isProfile = currentMatrimonyType === 'matrimony_profiles';
     const title     = isProfile ? row.candidate_name : row.seeker_name;
@@ -2055,6 +2249,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
 
   function updateMatrimonyTypeButtons() {
     matrimonyTypeButtons.forEach(btn => {
+      if (btn.dataset.matrimonyType === 'members') btn.style.display = currentAdminRole === 'superadmin' ? '' : 'none';
       const on = btn.dataset.matrimonyType === currentMatrimonyType;
       btn.className = on
         ? 'rounded-lg bg-archive-gold px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-archive-ink'

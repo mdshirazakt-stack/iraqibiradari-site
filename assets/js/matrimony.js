@@ -400,9 +400,143 @@ async function afterSignIn() {
     return;
   }
 
-  await loadSubs();
-  renderGate();
+  await enterApp();
 }
+
+// ── Enter the app: blocked check, then straight to browse ──────────────────────
+async function enterApp() {
+  await refreshMember();
+  await loadSubs();
+  if (accessState(memberRecord).blocked) { showBlocked(); return; }
+  await openBrowse();
+}
+
+async function refreshMember() {
+  if (!currentUser) return;
+  const { data } = await supabase.from('matrimony_members').select('*').eq('user_id', currentUser.id).maybeSingle();
+  if (data) memberRecord = data;
+}
+
+// ── AKT link gate ──────────────────────────────────────────────────────────────
+// Members have 72h from first sign-in (akt_deadline_at) to share an AKT link.
+// 'pending' (submitted, awaiting admin) and 'accepted' are never blocked.
+// If the gate columns don't exist yet (migration not run) nothing is blocked.
+function accessState(m) {
+  if (!m) return { blocked: false };
+  if (m.is_blocked) return { blocked: true, kind: 'admin', reason: m.blocked_reason || '' };
+  const st = m.akt_link_status || 'none';
+  if ((st === 'none' || st === 'rejected') && m.akt_deadline_at && Date.now() > new Date(m.akt_deadline_at).getTime()) {
+    return { blocked: true, kind: 'akt', rejected: st === 'rejected' };
+  }
+  return { blocked: false };
+}
+
+function istStamp(iso) {
+  return new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) + ' IST';
+}
+function timeLeft(iso) {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'now';
+  const h = Math.floor(ms / 3600000);
+  if (h >= 48) return `${Math.floor(h / 24)} days ${h % 24} hours`;
+  if (h >= 1)  return `${h} hour${h === 1 ? '' : 's'}`;
+  return `${Math.max(1, Math.floor(ms / 60000))} minutes`;
+}
+
+const AKT_FORM_HTML = `
+  <form class="akt-form akt-banner-form" novalidate>
+    <input type="url" name="akt" placeholder="https://apnonkitalash.com/person.html?uid=…" required/>
+    <button type="submit" class="m-btn m-btn-primary">Submit link</button>
+  </form>
+  <p class="akt-banner-err hidden mt-2 text-xs font-bold text-red-700"></p>`;
+
+function aktBannerHtml(m) {
+  if (!m) return '';
+  const st = m.akt_link_status || 'none';
+  if (st === 'accepted' || !m.akt_deadline_at && st === 'none') return '';
+  const help = `<a href="https://apnonkitalash.com/" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700">Find your profile on apnonkitalash.com</a>, open it, and paste the page link here.`;
+  if (st === 'pending') {
+    return `<div class="akt-banner akt-banner--info"><strong>Your AKT profile link is under review.</strong> You will get an email once the admin has checked it. You can keep browsing in the meantime.</div>`;
+  }
+  if (st === 'rejected') {
+    return `<div class="akt-banner akt-banner--bad"><strong>Your AKT profile link was not accepted.</strong>
+      ${m.akt_review_note ? `<br>Admin note: ${esc(m.akt_review_note)}` : ''}
+      <br>Please submit the correct link to <em>your own</em> profile within <strong>${esc(timeLeft(m.akt_deadline_at))}</strong> (by ${esc(istStamp(m.akt_deadline_at))}), or your access will be paused. ${help}
+      ${AKT_FORM_HTML}</div>`;
+  }
+  return `<div class="akt-banner akt-banner--warn"><strong>Share your AKT profile link.</strong>
+    Your access will be paused on <strong>${esc(istStamp(m.akt_deadline_at))}</strong> (in ${esc(timeLeft(m.akt_deadline_at))}) if we don't receive it. ${help}
+    ${AKT_FORM_HTML}</div>`;
+}
+
+function renderAktBanners() {
+  const html = aktBannerHtml(memberRecord);
+  ['akt-banner-browse', 'akt-banner-gate'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  });
+}
+
+// Returns null on success or an error string
+async function saveAktLink(url) {
+  url = String(url || '').trim();
+  if (!/^https:\/\/(www\.)?apnonkitalash\.com\/./i.test(url)) return 'The link must start with https://apnonkitalash.com/ — please check it.';
+  if (memberRecord?.akt_link_status === 'rejected' && url === (memberRecord.akt_profile_url || '').trim()) {
+    return 'That is the same link that was rejected. Please paste the corrected link.';
+  }
+  const { error } = await supabase.from('matrimony_members').update({ akt_profile_url: url }).eq('user_id', currentUser.id);
+  if (error) return error.message;
+  logActivity('akt_link_submit', { url });
+  await refreshMember();
+  return null;
+}
+
+document.addEventListener('submit', async e => {
+  const form = e.target.closest('.akt-banner-form');
+  if (!form) return;
+  e.preventDefault();
+  const errEl = form.parentElement.querySelector('.akt-banner-err');
+  const btn = form.querySelector('button');
+  btn.disabled = true;
+  const err = await saveAktLink(form.elements['akt'].value);
+  btn.disabled = false;
+  if (err) { if (errEl) { errEl.textContent = err; errEl.classList.remove('hidden'); } return; }
+  renderAktBanners();
+});
+
+function showBlocked() {
+  const st = accessState(memberRecord);
+  const h = document.getElementById('blocked-h');
+  const body = document.getElementById('blocked-body');
+  const wrap = document.getElementById('blocked-form-wrap');
+  if (st.kind === 'admin') {
+    h.textContent = 'Your access has been paused';
+    body.textContent = 'The matrimony admin has paused your access.' + (st.reason ? ` Reason: ${st.reason}` : '') + ' If you think this is a mistake, please contact the team through the WhatsApp community below.';
+    wrap.style.display = 'none';
+  } else {
+    h.textContent = st.rejected ? 'Your AKT link was not accepted' : 'Please share your AKT profile link';
+    body.textContent = (st.rejected
+      ? 'The AKT profile link you shared was not accepted and the time to correct it has passed.'
+      : 'Your 72 hours to share an Apno Ki Talash (AKT) profile link have passed.')
+      + ' Paste the link to your own profile on apnonkitalash.com below and your access returns right away; the admin will then review the link.';
+    wrap.style.display = '';
+  }
+  logActivity('blocked_view', { kind: st.kind });
+  showStage('blocked');
+}
+
+document.getElementById('blocked-form')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const errEl = document.getElementById('blocked-err');
+  const btn = e.target.querySelector('button');
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  const err = await saveAktLink(document.getElementById('blocked-akt').value);
+  btn.disabled = false;
+  if (err) { errEl.textContent = err; errEl.classList.remove('hidden'); return; }
+  await enterApp();
+});
+document.getElementById('blocked-signout')?.addEventListener('click', async () => { await supabase.auth.signOut(); });
 
 // ── Policy gate (existing members who haven't agreed yet) ──────────────────────
 const policyGateForm = document.getElementById('policy-gate-form');
@@ -420,7 +554,7 @@ policyGateForm?.addEventListener('submit', async e => {
     .update({ policy_agreed_at: now, policy_version: POLICY_VERSION, user_email: currentUser.email })
     .eq('user_id', currentUser.id);
 
-  btn.disabled = false; btn.textContent = 'I agree — continue to dashboard →';
+  btn.disabled = false; btn.textContent = 'I agree — continue →';
 
   if (error) {
     if (policyGateErr) { policyGateErr.textContent = error.message; policyGateErr.classList.remove('hidden'); }
@@ -429,8 +563,7 @@ policyGateForm?.addEventListener('submit', async e => {
 
   logActivity('policy_agree', { policy_version: POLICY_VERSION, existing_member: true });
   memberRecord = { ...memberRecord, policy_agreed_at: now, policy_version: POLICY_VERSION };
-  await loadSubs();
-  renderGate();
+  await enterApp();
 });
 
 // ── Submissions check ──────────────────────────────────────────────────────────
@@ -504,9 +637,6 @@ async function renderGate() {
             Fix and resubmit →
           </button>
         </div>`).join('');
-      noticeEl.querySelectorAll('[data-go]').forEach(b =>
-        b.addEventListener('click', () => navigate(b.dataset.go))
-      );
     } else {
       noticeEl.style.display = 'none';
       noticeEl.innerHTML = '';
@@ -519,7 +649,7 @@ async function renderGate() {
   const candCount = subs.candidates.length;
   const candDone  = candCount > 0;
   const reqDone   = Boolean(subs.requirement);
-  const both      = candDone && reqDone;
+  const both      = true; // listings are open to every signed-in member
 
   const doneClass    = 'text-xs font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full';
   const pendingClass = 'text-xs font-bold text-archive-muted border border-archive-line px-2 py-0.5 rounded-full';
@@ -528,7 +658,7 @@ async function renderGate() {
   gateCardCand?.classList.toggle('done', candDone);
 
   if (gateStatusCand) {
-    gateStatusCand.textContent = candDone ? `✓ ${candCount} submitted` : 'Pending';
+    gateStatusCand.textContent = candDone ? `✓ ${candCount} submitted` : 'Not added';
     gateStatusCand.className   = candDone ? doneClass : pendingClass;
   }
 
@@ -571,7 +701,7 @@ async function renderGate() {
 
   // ── Requirement card ──
   gateCardReq?.classList.toggle('done', reqDone);
-  if (gateStatusReq)  { gateStatusReq.textContent = reqDone ? '✓ Submitted' : 'Pending'; gateStatusReq.className = reqDone ? doneClass : pendingClass; }
+  if (gateStatusReq)  { gateStatusReq.textContent = reqDone ? '✓ Submitted' : 'Not added'; gateStatusReq.className = reqDone ? doneClass : pendingClass; }
   if (gateCtaReq)     gateCtaReq.textContent = reqDone ? 'Edit submission →' : 'Begin →';
   if (gateCardReq)    gateCardReq.onclick = () => showStage('requirement');
 
@@ -580,18 +710,17 @@ async function renderGate() {
   if (gateUnlockIcon) gateUnlockIcon.innerHTML = both
     ? `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#1f3a2a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l5 5L21 7"/></svg>`
     : `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#6b5a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="12" width="14" height="10" rx="2"/><path d="M9 12V9a4 4 0 1 1 8 0v3"/></svg>`;
-  if (gateUnlockH)   gateUnlockH.textContent   = both ? 'Listings unlocked' : 'Listings are locked';
-  if (gateUnlockSub) gateUnlockSub.textContent  = both
-    ? 'You can now browse matches, filter by marital status, and request introductions.'
-    : 'Complete both submissions above to unlock the matrimony directory.';
+  if (gateUnlockH)   gateUnlockH.textContent   = 'Listings are open';
+  if (gateUnlockSub) gateUnlockSub.textContent  = 'Browse approved profiles, filter by marital status, and shortlist the ones you like.';
   if (btnBrowse) {
     btnBrowse.disabled    = !both;
-    btnBrowse.textContent = both ? 'Browse matches →' : 'Locked';
+    btnBrowse.textContent = 'Browse matches →';
     btnBrowse.style.opacity = both ? '1' : '0.4';
     btnBrowse.style.cursor  = both ? 'pointer' : 'not-allowed';
     btnBrowse.onclick = both ? () => openBrowse() : null;
   }
 
+  renderAktBanners();
   showStage('gate');
 }
 
@@ -846,7 +975,7 @@ consentForm?.addEventListener('submit', async e => {
     mobile:            str(data, 'mobile'),
     native_location:   str(data, 'native_location'),
     current_location:  str(data, 'current_location'),
-    akt_profile_url:   str(data, 'akt_profile_url'),
+    akt_profile_url:   str(data, 'akt_profile_url') || null,
     policy_agreed_at:  new Date().toISOString(),
     policy_version:    POLICY_VERSION,
   };
@@ -859,8 +988,7 @@ consentForm?.addEventListener('submit', async e => {
 
   const { data: member } = await supabase.from('matrimony_members').select('*').eq('user_id', currentUser.id).maybeSingle();
   memberRecord = member;
-  await loadSubs();
-  renderGate();
+  await enterApp();
 });
 
 // ── Candidate form ─────────────────────────────────────────────────────────────
@@ -969,6 +1097,9 @@ requirementForm?.addEventListener('submit', async e => {
 
 // ── Browse ─────────────────────────────────────────────────────────────────────
 async function openBrowse() {
+  await refreshMember();
+  if (accessState(memberRecord).blocked) { showBlocked(); return; }
+  renderAktBanners();
   showStage('browse');
   logActivity('browse_open');
 
