@@ -221,6 +221,94 @@ if (session?.user) {
 } else {
   showStage('landing');
 }
+loadPreview(); // public teaser tiles on the landing page (non-blocking)
+
+// ── Landing preview (public, non-identifying) ─────────────────────────────────
+// Uses the matrimony_public_preview() RPC (supabase/matrimony_public_preview.sql).
+// Falls back to a limited direct select if the RPC has not been created yet.
+// Never requests names, photos or contact details.
+async function loadPreview() {
+  const section = document.getElementById('prev-section');
+  if (!section) return;
+  try {
+    let preview = null;
+    const rpc = await withTimeout(supabase.rpc('matrimony_public_preview', { tile_limit: 6 }), 8000);
+    if (!rpc.error && rpc.data) {
+      preview = rpc.data;
+    } else {
+      const { data, error } = await withTimeout(
+        supabase.from('matrimony_profiles')
+          .select('candidate_gender,marital_status,native_location,current_location,profession,akt_verified,dob')
+          .eq('status', 'approved')
+          .order('created_at', { ascending: false })
+          .limit(200),
+        8000
+      );
+      if (error || !data) return;
+      const ageOf = d => d ? Math.floor((Date.now() - new Date(d).getTime()) / (365.25 * 86400000)) : null;
+      const rows = data.map(r => ({
+        gender: r.candidate_gender, age: ageOf(r.dob), marital_status: r.marital_status,
+        native_location: r.native_location, current_location: r.current_location,
+        profession: r.profession, akt_verified: r.akt_verified,
+      }));
+      preview = {
+        total: rows.length,
+        verified: rows.filter(r => r.akt_verified).length,
+        cities: new Set(rows.map(r => (r.current_location || '').trim().toLowerCase()).filter(Boolean)).size,
+        tiles: rows.slice(0, 6),
+      };
+    }
+    renderPreview(preview);
+  } catch (err) {
+    console.warn('[preview] skipped:', err.message);
+  }
+}
+
+function renderPreview(pv) {
+  const section = document.getElementById('prev-section');
+  const grid    = document.getElementById('prev-grid');
+  const stats   = document.getElementById('prev-stats');
+  if (!section || !grid || !pv || !pv.total || !(pv.tiles || []).length) return;
+
+  const bits = [`<span><strong>${pv.total}</strong>${pv.total === 1 ? 'profile' : 'profiles'} listed</span>`];
+  if (pv.cities >= 2)  bits.push(`<span><strong>${pv.cities}</strong>cities</span>`);
+  if (pv.verified > 0) bits.push(`<span><strong>${pv.verified}</strong>AKT verified</span>`);
+  if (stats) stats.innerHTML = bits.join('');
+
+  const tiles = pv.tiles.map(t => {
+    const ms  = normMs(t.marital_status);
+    const who = [t.gender, t.age || ''].filter(Boolean).join(', ');
+    const verified = t.akt_verified
+      ? `<span class="akt-badge"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5l2 2 4-4"/></svg>AKT Verified</span>` : '';
+    return `
+    <button type="button" class="prev-tile" data-go="auth">
+      <div class="prev-tile__top">
+        <span class="cand-badge cand-badge-${esc(ms)}">${esc(cap(ms))}</span>
+        ${verified}
+      </div>
+      <div class="prev-tile__title">${esc(who || 'Candidate')}</div>
+      ${t.profession ? `<div class="prev-tile__occ">${esc(t.profession)}</div>` : ''}
+      ${t.current_location ? `<div class="prev-tile__loc">Lives in ${esc(t.current_location)}</div>` : ''}
+      ${t.native_location  ? `<div class="prev-tile__loc">Native: ${esc(t.native_location)}</div>` : ''}
+      <div class="prev-tile__lock">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 1 1 8 0v3"/></svg>
+        <span class="prev-blur">Candidate Name</span><span>Sign in</span>
+      </div>
+    </button>`;
+  });
+
+  const more = pv.total - pv.tiles.length;
+  if (more > 0) {
+    tiles.push(`
+    <button type="button" class="prev-tile prev-more" data-go="auth">
+      <div class="prev-more__n">+${more}</div>
+      <div class="prev-tile__occ" style="margin-top:6px">more ${more === 1 ? 'profile' : 'profiles'}</div>
+      <div class="prev-tile__lock" style="border:none;margin-top:6px;padding-top:0">Sign in to view →</div>
+    </button>`);
+  }
+  grid.innerHTML = tiles.join('');
+  section.style.display = '';
+}
 
 // ── Stage helper ───────────────────────────────────────────────────────────────
 function showStage(name) {
@@ -890,7 +978,7 @@ async function openBrowse() {
     const [profileRes, slRes] = await Promise.all([
       withTimeout(
         supabase.from('matrimony_profiles')
-          .select('id,initials,candidate_gender,marital_status,education,profession,native_location,current_location,dob,contact_person_name,relationship_to_candidate,akt_profile_url,akt_verified')
+          .select('id,candidate_name,initials,candidate_gender,marital_status,education,profession,native_location,current_location,dob,contact_person_name,relationship_to_candidate,akt_profile_url,akt_verified')
           .eq('status', 'approved')
           .order('created_at', { ascending: false })
       ),
@@ -937,7 +1025,7 @@ function renderBrowseGrid() {
   }
 
   if (browseGrid) browseGrid.innerHTML = list.map(c => {
-    const initials  = c.initials || (c.candidate_gender === 'Male' ? 'M' : 'F');
+    const initials  = c.initials || initialsOf(c.candidate_name) || (c.candidate_gender === 'Male' ? 'M' : 'F');
     const ms        = c.marital_status || 'fresh';
     const badgeTxt  = cap(ms);
     const edu       = (c.education || '').split(',')[0].split('(')[0].trim();
@@ -964,7 +1052,8 @@ function renderBrowseGrid() {
         </div>
       </div>
       <div style="margin-top:12px">
-        <div style="font-family:'Amiri',serif;font-size:19px;font-weight:700;color:#1f3a2a;line-height:1.2">${esc(initials)} · ${esc(c.candidate_gender || '')}${ageStr}</div>
+        <div style="font-family:'Amiri',serif;font-size:20px;font-weight:700;color:#1f3a2a;line-height:1.2">${esc(c.candidate_name || initials)}</div>
+        <div style="font-size:12px;font-weight:700;color:#b08840;margin-top:3px;letter-spacing:.04em">${esc(c.candidate_gender || '')}${ageStr}</div>
         ${c.profession ? `<div style="font-size:13px;color:#201c17;margin-top:3px">${esc(c.profession)}</div>` : ''}
         ${c.current_location ? `<div style="font-size:12px;color:#746b5f;margin-top:2px">${esc(c.current_location)}</div>` : ''}
         ${c.native_location  ? `<div style="font-size:12px;color:#746b5f">Native: ${esc(c.native_location)}</div>` : ''}
@@ -1031,7 +1120,7 @@ async function loadDetail(profileId) {
   }
 
   const age      = c.dob ? Math.floor((Date.now() - new Date(c.dob).getTime()) / (365.25 * 86400000)) : null;
-  const initials = c.initials || (c.candidate_gender === 'Male' ? 'M' : 'F');
+  const initials = c.initials || initialsOf(c.candidate_name) || (c.candidate_gender === 'Male' ? 'M' : 'F');
   const ms       = normMs(c.marital_status);
   const badgeCls = `mbadge mbadge-${ms}`;
   const badgeTxt = cap(ms);
@@ -1041,7 +1130,8 @@ async function loadDetail(profileId) {
     <div style="display:flex;align-items:flex-start;gap:24px;flex-wrap:wrap">
       <div class="m-avatar m-avatar--lg">${esc(initials)}</div>
       <div>
-        <h1 class="font-display text-3xl font-bold text-white">${esc(initials)} — ${esc(c.candidate_gender || '')}${age ? `, ${age}` : ''}</h1>
+        <h1 class="font-display text-3xl font-bold text-white">${esc(c.candidate_name || initials)}</h1>
+        <p class="mt-1 text-sm font-bold text-archive-goldSoft">${esc(c.candidate_gender || '')}${age ? `, ${age} years` : ''}</p>
         ${c.profession ? `<p class="mt-1 text-archive-paper/80">${esc(c.profession)}</p>` : ''}
         <div class="mt-3 flex items-center gap-3 flex-wrap">
           <span class="${badgeCls}">${badgeTxt}</span>
@@ -1069,6 +1159,7 @@ async function loadDetail(profileId) {
   if (detailMain) detailMain.innerHTML = `
     <div>
       ${detailSec('Personal', [
+        ['Name', esc(c.candidate_name)],
         ['Date of birth', dobLabel],
         ['Age', age ? `${age} years` : ''],
         ['Gender', c.candidate_gender],
@@ -1104,6 +1195,7 @@ async function loadDetail(profileId) {
 // ── Utilities ──────────────────────────────────────────────────────────────────
 function str(fd, k) { return String(fd.get(k) || '').trim(); }
 function esc(v)  { return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function initialsOf(name) { return String(name || '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase(); }
 function cap(s)  { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 function maskPhone(p) {
   const s = String(p);

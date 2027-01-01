@@ -127,6 +127,26 @@ body{background:#f6efd9}
 .akt-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;border-radius:3px;background:#e8f4ff;color:#1a5c8a;border:1px solid #b8d8f0}
 .akt-badge svg{width:10px;height:10px;flex-shrink:0}
 .cand-card{position:relative}
+/* ── Landing preview tiles (public, non-identifying) ── */
+.prev-stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:14px;font-size:13px;color:#746b5f}
+.prev-stats strong{font-family:'Amiri',serif;font-size:26px;color:#1f3a2a;margin-right:6px;font-weight:700}
+.prev-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.prev-tile{position:relative;background:#fff;border:1.5px solid #e6d9b0;border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;font-family:Lato,Arial,sans-serif;transition:border-color .15s,box-shadow .15s}
+.prev-tile:hover{border-color:#b08840;box-shadow:0 4px 18px rgba(31,58,42,.10)}
+.prev-tile__top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.prev-tile__title{font-family:'Amiri',serif;font-size:21px;font-weight:700;color:#1f3a2a;line-height:1.2}
+.prev-tile__occ{font-size:13px;color:#201c17}
+.prev-tile__loc{font-size:12px;color:#746b5f}
+.prev-tile__lock{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed #e6d9b0;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#b08840}
+.prev-blur{filter:blur(4px);user-select:none;color:#1f3a2a;font-weight:700;letter-spacing:.02em;font-size:13px;text-transform:none}
+.prev-more{justify-content:center;align-items:center;text-align:center;background:#fffaea;border-style:dashed}
+.prev-more__n{font-family:'Amiri',serif;font-size:38px;font-weight:700;color:#b08840;line-height:1}
+.why-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+.why-card{background:#fffaea;border:1px solid #e6d9b0;border-radius:6px;padding:22px}
+.why-card h3{font-size:15px;font-weight:700;color:#1f3a2a;margin:0 0 6px}
+.why-card p{font-size:13px;line-height:1.65;color:#746b5f;margin:0}
+@media(max-width:900px){.prev-grid,.why-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.prev-grid,.why-grid{grid-template-columns:1fr}}
 .heart-btn{position:absolute;bottom:14px;right:14px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.92);border:1.5px solid #e6d9b0;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .15s,background .15s,transform .1s;padding:0;line-height:0}
 .heart-btn:hover{border-color:#c07060;background:#fff;transform:scale(1.12)}
 .heart-btn--on{border-color:#c07060;background:#fde8e0}
@@ -187,7 +207,7 @@ body{background:#f6efd9}
       <aside class="border border-archive-gold/30 bg-white/5 p-6 lg:mt-14">
         <p class="text-xs font-black uppercase tracking-[.14em] text-archive-goldSoft">How privacy is handled</p>
         <ul class="m-privlist">
-          <li>No public profile browsing or searchable matrimony directory.</li>
+          <li>The public preview shows only age, status and city — never names, photos or contact details.</li>
           <li>Submissions are reviewed by admins before any introduction.</li>
           <li>Submit details only with the candidate or family's consent.</li>
           <li>Misuse, spam, or incomplete entries can be rejected or archived.</li>
@@ -195,6 +215,36 @@ body{background:#f6efd9}
       </aside>
     </div>
   </section>
+  <!-- Live preview of approved profiles (non-identifying) — filled by matrimony.js -->
+  <section id="prev-section" class="py-14 md:py-16 bg-archive-cream" style="display:none">
+    <div class="wrap">
+      <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">A glimpse of the community</p>
+      <h2 class="mt-2 font-display text-3xl font-bold text-archive-green md:text-4xl">Families are already listed</h2>
+      <p class="mt-2 max-w-2xl text-sm leading-7 text-archive-muted">Every profile is checked by community admins before it appears. Names, photos and contact details are visible only to signed-in members.</p>
+      <div id="prev-stats" class="prev-stats"></div>
+      <div id="prev-grid" class="prev-grid"></div>
+      <div class="mt-8 flex flex-wrap items-center gap-4">
+        <button data-go="auth" class="m-btn m-btn-gold">Sign in to see full profiles →</button>
+        <span class="text-xs text-archive-muted">Sign in with Google, verify your membership, and you're in.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-14 md:py-16">
+    <div class="wrap">
+      <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Why families use it</p>
+      <h2 class="mt-2 font-display text-3xl font-bold text-archive-green md:text-4xl">A community-run alternative to random matrimony sites</h2>
+      <div class="why-grid">
+        <div class="why-card"><h3>Our own biradari</h3><p>Only verified members of the Iraqi Biradari can sign in, so every profile comes from a family within the community.</p></div>
+        <div class="why-card"><h3>Reviewed before listing</h3><p>Admins review each profile and can ask for corrections, so you are not browsing spam or half-filled entries.</p></div>
+        <div class="why-card"><h3>Linked to the family tree</h3><p>Profiles can carry an AKT Verified badge, connecting the candidate to the community's Apno Ki Talash lineage archive.</p></div>
+        <div class="why-card"><h3>Private by design</h3><p>Detailed profiles, names and contact details stay behind sign-in. The public preview shows only age, status and city.</p></div>
+        <div class="why-card"><h3>Built for families</h3><p>Parents, siblings or the candidate themselves can submit, and one account can list more than one candidate.</p></div>
+        <div class="why-card"><h3>Shortlist &amp; follow up</h3><p>Save profiles you like with a heart and come back to them, with a WhatsApp link to reach the family directly.</p></div>
+      </div>
+    </div>
+  </section>
+
   <section class="py-16 md:py-20">
     <div class="wrap">
       <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">How it works</p>
@@ -534,7 +584,7 @@ body{background:#f6efd9}
     <button data-go="gate" class="mb-4 text-xs font-black uppercase tracking-[.1em] text-archive-muted hover:text-archive-green transition-colors">← Back to dashboard</button>
     <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Browse matches</p>
     <h1 class="mt-2 font-display text-3xl font-bold text-archive-green">Browse candidates</h1>
-    <p class="mt-2 text-sm leading-6 text-archive-muted max-w-2xl">Filter by marital status. Click a card to view the full profile and request an introduction. Listings show initials only.</p>
+    <p class="mt-2 text-sm leading-6 text-archive-muted max-w-2xl">Filter by marital status. Click a card to view the full profile and contact the family.</p>
   </div>
   <div class="border-y border-archive-line bg-archive-paper/50 py-4">
     <div class="wrap flex flex-wrap gap-3" id="browse-filters">
