@@ -161,6 +161,30 @@ body{background:#f6efd9}
 .heart-btn:hover{border-color:#c07060;background:#fff;transform:scale(1.12)}
 .heart-btn--on{border-color:#c07060;background:#fde8e0}
 .heart-btn--on svg path{fill:#c07060;stroke:#c07060}
+
+/* Browse cards v2 */
+#browse-grid.cand-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px}
+.c2{padding:20px;gap:0;border-radius:12px}
+.c2-top{display:flex;gap:16px;align-items:flex-start}
+.c2-img,.c2-av{width:110px;height:110px;border-radius:10px;flex-shrink:0;object-fit:cover;object-position:top;background:#f0ead8}
+.c2-av{display:flex;align-items:center;justify-content:center;font-family:'Amiri',serif;font-size:38px;font-weight:700;color:#1f3a2a}
+.c2-name{font-family:'Amiri',serif;font-size:22px;font-weight:700;color:#1f3a2a;line-height:1.2;margin:0}
+.c2-sub{font-size:13px;color:#746b5f;margin-top:3px}
+.c2-tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.c2-tag{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:700}
+.c2-tag-fresh{background:#e9f5ec;color:#1a5c2a}.c2-tag-divorced,.c2-tag-separated{background:#fdf0dc;color:#7a5820}.c2-tag-widowed{background:#fdeaf1;color:#6d2e44}
+.c2-ver{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#1a5c2a}
+.c2-pend{font-size:12px;font-weight:700;color:#92701a}
+.c2-occ{font-size:15px;color:#201c17;margin:14px 0 0;line-height:1.35;min-height:40px}
+.c2-rows{border-top:1px solid #ede6d4;margin-top:14px;padding-top:12px;display:flex;flex-direction:column;gap:7px}
+.c2-row{display:grid;grid-template-columns:84px 1fr;gap:8px;font-size:13px}
+.c2-row dt{font-weight:700;color:#8a6a2a}.c2-row dd{margin:0;color:#201c17}
+.c2-foot{border-top:1px solid #ede6d4;margin-top:14px;padding-top:14px;display:flex;align-items:center;gap:10px}
+.c2-stats{display:flex;gap:14px;font-size:13px;color:#746b5f;margin-right:auto;align-items:center}
+.c2-stats span{display:inline-flex;align-items:center;gap:5px}
+.c2 .heart-btn{position:static;width:44px;height:44px;flex-shrink:0;background:#fff}
+.c2-btn{background:#1f3a2a;color:#fff;font-weight:700;font-size:14px;padding:12px 22px;border-radius:7px;border:0;white-space:nowrap}
+@media(max-width:600px){#browse-grid.cand-grid{grid-template-columns:1fr}.c2-img,.c2-av{width:92px;height:92px}}
 </style>
 <!-- GoatCounter: privacy-friendly visit counts (no cookies). Not on /admin/. -->
 <script data-goatcounter="https://iraqibiradari.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
@@ -618,15 +642,15 @@ body{background:#f6efd9}
     <button data-go="gate" class="mb-4 text-xs font-black uppercase tracking-[.1em] text-archive-muted hover:text-archive-green transition-colors">My dashboard &amp; submissions →</button>
     <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Browse matches</p>
     <h1 class="mt-2 font-display text-3xl font-bold text-archive-green">Browse candidates</h1>
-    <p class="mt-2 text-sm leading-6 text-archive-muted max-w-2xl">Filter by marital status. Click a card to view the full profile and contact the family.</p>
+    <p class="mt-2 text-sm leading-6 text-archive-muted max-w-2xl">Filter by marital status. Open a profile to see full details and contact the family.</p>
   </div>
   <div class="border-y border-archive-line bg-archive-paper/50 py-4">
     <div class="wrap flex flex-wrap gap-3" id="browse-filters">
-      <button class="m-pill on" data-filter="all"><span class="m-pill__label">All</span><span class="m-pill__sub">Every status</span><span class="m-pill__count" id="cnt-all">—</span></button>
-      <button class="m-pill" data-filter="fresh"><span class="m-pill__label">Fresh</span><span class="m-pill__sub">Never married</span><span class="m-pill__count" id="cnt-fresh">—</span></button>
-      <button class="m-pill" data-filter="divorced"><span class="m-pill__label">Divorced</span><span class="m-pill__sub">Legally separated</span><span class="m-pill__count" id="cnt-divorced">—</span></button>
-      <button class="m-pill" data-filter="widowed"><span class="m-pill__label">Widowed</span><span class="m-pill__sub">Spouse deceased</span><span class="m-pill__count" id="cnt-widowed">—</span></button>
-      <button class="m-pill" data-filter="separated"><span class="m-pill__label">Separated</span><span class="m-pill__sub">Living apart</span><span class="m-pill__count" id="cnt-separated">—</span></button>
+      <button class="m-pill on" data-filter="all"><span class="m-pill__label">All</span><span class="m-pill__count" id="cnt-all">—</span></button>
+      <button class="m-pill" data-filter="fresh"><span class="m-pill__label">Fresh</span><span class="m-pill__count" id="cnt-fresh">—</span></button>
+      <button class="m-pill" data-filter="divorced"><span class="m-pill__label">Divorced</span><span class="m-pill__count" id="cnt-divorced">—</span></button>
+      <button class="m-pill" data-filter="widowed"><span class="m-pill__label">Widowed</span><span class="m-pill__count" id="cnt-widowed">—</span></button>
+      <button class="m-pill" data-filter="separated"><span class="m-pill__label">Separated</span><span class="m-pill__count" id="cnt-separated">—</span></button>
     </div>
   </div>
   <div class="wrap py-8">
@@ -737,6 +761,6 @@ body{background:#f6efd9}
 </footer>
 
 <script type="module" src="/assets/js/nav.js"></script>
-<script type="module" src="/assets/js/matrimony.js"></script>
+<script type="module" src="/assets/js/matrimony.js?v=20270110"></script>
 </body>
 </html>

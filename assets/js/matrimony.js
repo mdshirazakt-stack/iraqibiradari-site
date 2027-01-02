@@ -1247,37 +1247,44 @@ function renderBrowseGrid() {
       : c.akt_profile_url
         ? `<span class="akt-badge" style="background:#fef9ec;color:#92701a;border-color:#e8d48a">⏳ AKT Pending</span>`
         : '';
-    const infoRows = [
-      edu ? `<div class="cand-inforow"><dt>Education</dt><dd>${esc(edu)}</dd></div>` : '',
-      rel ? `<div class="cand-inforow"><dt>Submitted by</dt><dd>${esc(rel)} · Verified</dd></div>` : '',
-    ].filter(Boolean).join('');
     const slOn = shortlistedIds.has(c.id);
-    const heartSvg = (on) => `<svg width="15" height="15" viewBox="0 0 24 24" fill="${on?'#c07060':'none'}" stroke="${on?'#c07060':'#a09080'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+    const heartSvg = (on) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="${on?'#c07060':'none'}" stroke="${on?'#c07060':'#746b5f'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+    const ico = (d) => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const eye  = ico('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>');
+    const heart= ico('<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>');
+    const chat = ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>');
+    const ver = c.akt_verified
+      ? `<span class="c2-ver"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>AKT verified</span>`
+      : c.akt_profile_url ? `<span class="c2-pend">⏳ AKT pending</span>` : '';
+    const lives  = c.current_location || c.city || '';
+    const rows = [
+      edu ? ['Education', edu] : null,
+      lives ? ['Lives in', lives] : null,
+      c.native_location ? ['Native', c.native_location] : null,
+      rel ? ['Posted by', `${rel}, verified`] : null,
+    ].filter(Boolean).map(([k, v]) => `<div class="c2-row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const ct = c.counts;
     return `
-    <article class="cand-card" onclick="window.__openDetail('${esc(c.id)}')" style="cursor:pointer">
-      ${c.photo_src ? `<img class="cand-photo" src="${esc(c.photo_src)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}" loading="lazy"/>` : ''}
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-        ${c.photo_src ? '<div></div>' : `<div class="cand-av">${esc(initials)}</div>`}
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-          <span class="cand-badge cand-badge-${esc(ms)}">${badgeTxt}</span>
-          ${aktBadge}
+    <article class="cand-card c2" onclick="window.__openDetail('${esc(c.id)}')">
+      <div class="c2-top">
+        ${c.photo_src
+          ? `<img class="c2-img" src="${esc(c.photo_src)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}" loading="lazy"/>`
+          : `<div class="c2-av">${esc(initials)}</div>`}
+        <div style="min-width:0">
+          <h3 class="c2-name">${esc(c.candidate_name || initials)}</h3>
+          <div class="c2-sub">${c.age ? `${c.age} yrs, ` : ''}${esc(c.candidate_gender || '')}</div>
+          <div class="c2-tags"><span class="c2-tag c2-tag-${esc(ms)}">${esc(badgeTxt)}</span>${ver}</div>
         </div>
       </div>
-      <div style="margin-top:12px">
-        <div style="font-family:'Amiri',serif;font-size:20px;font-weight:700;color:#1f3a2a;line-height:1.2">${esc(c.candidate_name || initials)}</div>
-        <div style="font-size:12px;font-weight:700;color:#b08840;margin-top:3px;letter-spacing:.04em">${esc(c.candidate_gender || '')}${ageStr}</div>
-        ${c.profession ? `<div style="font-size:13px;color:#201c17;margin-top:3px">${esc(c.profession)}</div>` : ''}
-        ${c.current_location ? `<div style="font-size:12px;color:#746b5f;margin-top:2px">${esc(c.current_location)}</div>` : ''}
-        ${c.native_location  ? `<div style="font-size:12px;color:#746b5f">Native: ${esc(c.native_location)}</div>` : ''}
+      <div class="c2-occ">${esc(c.profession || '')}</div>
+      <dl class="c2-rows" style="margin-bottom:0">${rows}</dl>
+      <div class="c2-foot">
+        <div class="c2-stats">${ct ? `<span title="Profile views">${eye}${Number(ct.views)}</span><span title="Shortlisted by">${heart}${Number(ct.shortlists)}</span><span title="WhatsApp contact clicks">${chat}${Number(ct.whatsapp)}</span>` : ''}</div>
+        <button class="heart-btn${slOn ? ' heart-btn--on' : ''}" data-sl="${esc(c.id)}"
+          onclick="event.stopPropagation();window.__toggleShortlist('${esc(c.id)}')"
+          title="${slOn ? 'Remove from shortlist' : 'Save to shortlist'}" type="button">${heartSvg(slOn)}</button>
+        <button class="c2-btn" type="button">View profile</button>
       </div>
-      ${infoRows ? `<dl class="cand-infobox">${infoRows}</dl>` : ''}
-      ${c.counts ? `<div style="margin-top:12px;font-size:12px;color:#746b5f;font-weight:700;display:flex;gap:12px;flex-wrap:wrap"><span title="Profile views">👁 ${Number(c.counts.views)}</span><span title="Shortlisted by">♥ ${Number(c.counts.shortlists)}</span><span title="WhatsApp contact clicks">💬 ${Number(c.counts.whatsapp)}</span></div>` : ''}
-      <div style="margin-top:auto;padding-top:${c.counts ? 16 : 28}px;font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:#b08840">View full profile →</div>
-      <button class="heart-btn${slOn ? ' heart-btn--on' : ''}" data-sl="${esc(c.id)}"
-        onclick="event.stopPropagation();window.__toggleShortlist('${esc(c.id)}')"
-        title="${slOn ? 'Remove from shortlist' : 'Save to shortlist'}" type="button">
-        ${heartSvg(slOn)}
-      </button>
     </article>`;
   }).join('');
 }
@@ -1302,7 +1309,7 @@ window.__toggleShortlist = async (profileId) => {
   if (btn) {
     btn.classList.toggle('heart-btn--on', nowOn);
     btn.title = nowOn ? 'Remove from shortlist' : 'Save to shortlist';
-    btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="${nowOn?'#c07060':'none'}" stroke="${nowOn?'#c07060':'#a09080'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+    btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="${nowOn?'#c07060':'none'}" stroke="${nowOn?'#c07060':'#746b5f'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
   }
   if (wasOn) {
     logActivity('shortlist_remove', { profile_id: profileId, candidate_name: browseData.find(x => x.id === profileId)?.candidate_name || null });
