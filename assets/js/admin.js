@@ -644,12 +644,14 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       const published = (currentMatrimonyType === 'matrimony_profiles') ? (newStatus === 'approved') : undefined;
       const patch = { status: newStatus, updated_at: new Date().toISOString() };
       if (published !== undefined) patch.published = published;
-      const { error } = await supabase.from(currentMatrimonyType).update(patch).eq('id', id);
+      let { data: upd, error } = await supabase.from(currentMatrimonyType).update(patch).eq('id', id).select('id,status');
+      if (!error && (!upd || !upd.length)) error = { message: 'Nothing was saved (the database refused the change). Please tell the developer.' };
       if (!error) logAdminActivity(
         ['approved','matched'].includes(newStatus) ? 'approve' : ['rejected','archived'].includes(newStatus) ? 'reject' : 'status_change',
         'matrimony', id, newStatus
       );
       setStatus(error ? error.message : `Status updated to "${newStatus}".${published ? ' — now visible in browse.' : ''}`);
+      if (!error) await renderMatrimonyList();
     }
     if (btn.dataset.matrimonyAction === 'notes') {
       const notes = card.querySelector('[data-admin-notes]').value;
