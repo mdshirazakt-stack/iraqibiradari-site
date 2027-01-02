@@ -8,12 +8,12 @@ as $$
   select p.id,
     (select count(*) from public.matrimony_activity_log l
       where l.event_type = 'profile_view' and l.meta ->> 'profile_id' = p.id::text
-        and l.user_id is distinct from p.user_id),
+        and l.user_id is distinct from p.user_id and not public.matrimony_is_admin_email(l.user_email)),
     (select count(*) from public.matrimony_shortlists s
       where s.profile_id = p.id and s.user_id is distinct from p.user_id),
     (select count(*) from public.matrimony_activity_log l
       where l.event_type = 'whatsapp_click' and l.meta ->> 'profile_id' = p.id::text
-        and l.user_id is distinct from p.user_id)
+        and l.user_id is distinct from p.user_id and not public.matrimony_is_admin_email(l.user_email))
   from public.matrimony_profiles p
   where p.status = 'approved' and public.matrimony_is_active_member();
 $$;

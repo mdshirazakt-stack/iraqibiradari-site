@@ -11,6 +11,15 @@
 --    visit count, visit times).  Anyone else gets an error.
 -- ─────────────────────────────────────────────────────────────────────────────
 
+-- true when the email belongs to an admin (their visits are never counted)
+create or replace function public.matrimony_is_admin_email(e text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select lower(coalesce(e,'')) = 'mdshiraz.ib@outlook.com'
+      or exists (select 1 from public.admin_users a
+                  where lower(a.email) = lower(coalesce(e,'')) and a.is_active = true);
+$$;
+revoke all on function public.matrimony_is_admin_email(text) from public;
+
 create or replace function public.matrimony_public_preview(tile_limit int default 6)
 returns json
 language sql
@@ -42,7 +51,7 @@ as $$
           (select count(*) from public.matrimony_activity_log l
             where l.event_type = 'profile_view'
               and l.meta ->> 'profile_id' = a.id::text
-              and l.user_id is distinct from a.user_id)          as views,
+              and l.user_id is distinct from a.user_id and not public.matrimony_is_admin_email(l.user_email))          as views,
           (select count(*) from public.matrimony_shortlists s
             where s.profile_id = a.id
               and s.user_id is distinct from a.user_id)          as shortlists
@@ -74,7 +83,7 @@ begin
   select jsonb_build_object(
     'views',      coalesce((select count(*) from public.matrimony_activity_log l
                             where l.event_type = 'profile_view' and l.meta ->> 'profile_id' = p_id::text
-                              and l.user_id is distinct from owner), 0),
+                              and l.user_id is distinct from owner and not public.matrimony_is_admin_email(l.user_email)), 0),
     'shortlists', coalesce((select count(*) from public.matrimony_shortlists s
                             where s.profile_id = p_id and s.user_id is distinct from owner), 0),
     'visitors',   coalesce((
@@ -92,13 +101,13 @@ begin
           (select jsonb_agg(t order by t desc) from (
               select l2.created_at as t from public.matrimony_activity_log l2
               where l2.event_type = 'profile_view' and l2.meta ->> 'profile_id' = p_id::text
-                and l2.user_id = l.user_id
+                and l2.user_id = l.user_id and not public.matrimony_is_admin_email(l2.user_email)
               order by l2.created_at desc limit 20) x)             as times
         from public.matrimony_activity_log l
         left join public.matrimony_members m on m.user_id = l.user_id
         where l.event_type = 'profile_view'
           and l.meta ->> 'profile_id' = p_id::text
-          and l.user_id is distinct from owner
+          and l.user_id is distinct from owner and not public.matrimony_is_admin_email(l.user_email)
         group by l.user_id, m.full_name, m.mobile, m.native_location, m.current_location
       ) v
     ), '[]'::jsonb)
