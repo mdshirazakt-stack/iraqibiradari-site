@@ -1408,7 +1408,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       // Matrimony: sum profiles + requests
       const [{ count: pc }, { count: rc }] = await withTimeout(Promise.all([
         supabase.from('matrimony_profiles').select('id', { count: 'exact', head: true }),
-        supabase.from('matrimony_requests').select('*', { count: 'exact', head: true }),
+        supabase.from('matrimony_requirements').select('id', { count: 'exact', head: true }),
       ]));
       const mEl = document.querySelector('[data-tab-count="matrimony"]');
       if (mEl) mEl.textContent = (pc || 0) + (rc || 0);
@@ -2242,7 +2242,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       : [row.seeking_for, row.preferred_gender ? `Seeking ${row.preferred_gender}` : '', row.preferred_age_range].filter(Boolean).join(' · ');
     const details   = isProfile
       ? [['Education',row.education],['Profession',row.profession],['Marital status',row.marital_status],['Photograph',row.photo_url],['Family background',row.family_background],['Expectations',row.expectations]]
-      : [['Preferred location',row.preferred_location],['Notes',row.notes]];
+      : [['Seeking for',row.seeking_for],['Preferred gender',row.preferred_gender],['Preferred marital status',row.preferred_marital_status],['Preferred age range',row.preferred_age_range],['Preferred location',row.preferred_location],['Preferred education',row.preferred_education],['Preferred occupation',row.preferred_occupation],['Notes',row.notes]];
     const createdAt = row.created_at ? new Date(row.created_at).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}) : '';
     const statusColour = { new:'text-amber-700 bg-amber-50', review:'text-amber-700 bg-amber-50', reviewing:'text-amber-700 bg-amber-50', approved:'text-green-700 bg-green-50', matched:'text-green-700 bg-green-50', rejected:'text-red-700 bg-red-50', archived:'text-slate-600 bg-slate-100', changes:'text-orange-700 bg-orange-50', revoked:'text-red-800 bg-red-100' }[row.status] || 'text-archive-muted bg-archive-paper';
     const iChevron  = `<svg data-chevron width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s"><path d="M4 6l4 4 4-4"/></svg>`;
