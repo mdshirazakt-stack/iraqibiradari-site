@@ -572,7 +572,7 @@ policyGateForm?.addEventListener('submit', async e => {
 async function loadSubs() {
   const [pRes, rRes] = await Promise.all([
     supabase.from('matrimony_profiles')
-      .select('id,candidate_name,candidate_gender,marital_status,status,admin_notes,created_at')
+      .select('id,candidate_name,candidate_gender,marital_status,status,created_at')
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: true }),
     supabase.from('matrimony_requirements')
@@ -584,6 +584,15 @@ async function loadSubs() {
   if (rRes.error) console.error('[loadSubs] requirements error:', rRes.error);
   subs.candidates  = pRes.data  || [];
   subs.requirement = rRes.data  || null;
+  // admin notes (e.g. why a profile was returned) come from a function: the column is not readable directly
+  const notesRes = await supabase.rpc('matrimony_my_profile_notes');
+  let notes = notesRes.data;
+  if (notesRes.error) {
+    const fb = await supabase.from('matrimony_profiles').select('id,admin_notes').eq('user_id', currentUser.id);
+    notes = fb.data || [];
+  }
+  const nm = {}; (notes || []).forEach(n => { nm[n.id] = n.admin_notes; });
+  subs.candidates.forEach(p => { p.admin_notes = nm[p.id] || null; });
   updateSubsBadge();
 }
 
@@ -1285,12 +1294,31 @@ window.__toggleShortlist = async (profileId) => {
 };
 
 // ── Detail ─────────────────────────────────────────────────────────────────────
-let currentAudit = null;
-// Clicks on contact actions in the profile sidebar are logged (WhatsApp, AKT link)
-detailSidebar?.addEventListener('click', e => {
+let currentAudit = null, currentRevealId = null, currentRevealLegacyPhone = null;
+// Sidebar actions: the AKT link click is logged from the browser; the WhatsApp button asks the
+// server for the number (the server records the click and refuses blocked members).
+detailSidebar?.addEventListener('click', async e => {
   const a = e.target.closest('[data-audit]');
-  if (!a || !currentAudit) return;
-  logActivity(a.dataset.audit, { ...currentAudit, target: a.getAttribute('href') });
+  if (a && currentAudit) { logActivity(a.dataset.audit, { ...currentAudit, target: a.getAttribute('href') }); return; }
+  const btn = e.target.closest('[data-reveal]');
+  if (!btn || !currentRevealId) return;
+  const win = window.open('', '_blank');   // opened now so the popup is not blocked
+  btn.disabled = true;
+  try {
+    let phone = currentRevealLegacyPhone;
+    if (phone) { logActivity('whatsapp_click', currentAudit || {}); }
+    else {
+      const { data, error } = await supabase.rpc('matrimony_reveal_contact', { p_id: currentRevealId });
+      if (error) throw new Error(/rate_limited/.test(error.message) ? 'You have opened many contacts in a short time. Please try again later.' : 'Contact could not be opened. Please try again.');
+      phone = data;
+    }
+    const num = String(phone || '').replace(/\D/g, '');
+    if (!num) throw new Error('No contact number available.');
+    if (win) { win.opener = null; win.location.href = `https://wa.me/${num}`; }
+  } catch (err) {
+    if (win) win.close();
+    alert(err.message);
+  } finally { btn.disabled = false; }
 });
 
 async function loadDetail(profileId) {
@@ -1299,12 +1327,19 @@ async function loadDetail(profileId) {
   if (detailMain)    detailMain.innerHTML    = '';
   if (detailSidebar) detailSidebar.innerHTML = '';
 
-  const { data: c, error } = await supabase
-    .from('matrimony_profiles')
-    .select('*')
-    .eq('id', profileId)
-    .eq('status', 'approved')
-    .single();
+  // The server function records who opened the profile (audit) and hides the raw phone number.
+  let c = null, error = null, serverAudited = true;
+  const rpc = await supabase.rpc('matrimony_open_profile', { p_id: profileId });
+  if (rpc.error && /matrimony_open_profile|PGRST202|schema cache/i.test(`${rpc.error.code} ${rpc.error.message}`)) {
+    // SQL step 1 not run yet: old behaviour (client-side audit)
+    serverAudited = false;
+    const old = await supabase.from('matrimony_profiles').select('*').eq('id', profileId).eq('status', 'approved').single();
+    c = old.data; error = old.error;
+    if (c) { c.phone_masked = c.phone_whatsapp ? maskPhone(c.phone_whatsapp) : null; c.has_phone = !!c.phone_whatsapp; }
+  } else {
+    c = rpc.data; error = rpc.error;
+  }
+  if (!c) error = error || { message: 'not found' };
 
   if (error || !c) {
     if (detailHeroBody) detailHeroBody.innerHTML = `<p class="text-archive-paper">Profile not found.</p>`;
@@ -1374,25 +1409,20 @@ async function loadDetail(profileId) {
     </div>`;
 
   // Audit trail: who opened which profile, and the contact number that was made available
-  currentAudit = {
-    profile_id: c.id,
-    candidate_name: c.candidate_name || null,
-    candidate_phone: c.phone_whatsapp || null,
-    contact_person: c.contact_person_name || null,
-  };
-  logActivity('profile_view', currentAudit);
-
-  const waNum  = (c.phone_whatsapp || '').replace(/\D/g, '');
-  const waHref = waNum ? `https://wa.me/${waNum}` : null;
+  currentAudit = { profile_id: c.id, candidate_name: c.candidate_name || null, contact_person: c.contact_person_name || null, candidate_phone: c.phone_whatsapp || null };
+  if (!serverAudited) logActivity('profile_view', currentAudit);
+  currentRevealId = c.id;
+  currentRevealLegacyPhone = serverAudited ? null : (c.phone_whatsapp || null);
 
   if (detailSidebar) detailSidebar.innerHTML = `
     <div class="border border-archive-line bg-white p-5 shadow-soft flex flex-col gap-4">
       <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Candidate contact</p>
       ${c.contact_person_name ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Contact person</span><strong>${esc(c.contact_person_name)}</strong></div>` : ''}
       ${c.relationship_to_candidate ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Relationship</span>${esc(c.relationship_to_candidate)}</div>` : ''}
-      ${c.phone_whatsapp ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Mobile / WhatsApp</span><span style="font-family:monospace">${maskPhone(c.phone_whatsapp)}</span></div>` : ''}
+      ${c.has_phone ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Mobile / WhatsApp</span><span style="font-family:monospace">${esc(c.phone_masked || '')}</span></div>` : ''}
       ${c.akt_profile_url ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">AKT profile</span><a href="${esc(c.akt_profile_url)}" data-audit="akt_profile_click" target="_blank" class="text-archive-gold underline underline-offset-2 text-xs break-all">${esc(c.akt_profile_url)}</a></div>` : ''}
-      ${waHref ? `<a href="${waHref}" data-audit="whatsapp_click" target="_blank" rel="noopener" class="m-btn m-btn-primary" style="justify-content:center;text-decoration:none">Contact on WhatsApp →</a>` : ''}
+      ${c.has_phone ? `<button type="button" data-reveal class="m-btn m-btn-primary" style="justify-content:center">Contact on WhatsApp →</button>
+      <p class="text-xs text-archive-muted" style="line-height:1.5;margin:0">For safety, profile views and contact requests are recorded with your name and mobile number.</p>` : ''}
     </div>`;
 }
 

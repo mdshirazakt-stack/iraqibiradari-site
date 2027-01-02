@@ -1407,7 +1407,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       }
       // Matrimony: sum profiles + requests
       const [{ count: pc }, { count: rc }] = await withTimeout(Promise.all([
-        supabase.from('matrimony_profiles').select('*', { count: 'exact', head: true }),
+        supabase.from('matrimony_profiles').select('id', { count: 'exact', head: true }),
         supabase.from('matrimony_requests').select('*', { count: 'exact', head: true }),
       ]));
       const mEl = document.querySelector('[data-tab-count="matrimony"]');
@@ -1932,13 +1932,39 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       }
       if (error) { matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">${escapeHtml(error.message)}</div>`; return; }
       if (!data || !data.length) { matrimonyList.innerHTML = `<div class="border border-archive-line bg-archive-cream p-5 text-archive-muted">No activity recorded yet.</div>`; return; }
+      const eventTypes = [...new Set(data.map(r => r.event_type))].sort();
       matrimonyList.innerHTML = `
+        <div class="flex flex-wrap items-center gap-3">
+          <input data-act-search type="search" placeholder="Search email, name, phone number, candidate…" class="min-w-[280px] flex-1 border border-archive-line bg-white px-3 py-2 text-sm"/>
+          <select data-act-type class="border border-archive-line bg-white px-3 py-2 text-sm">
+            <option value="">All events</option>
+            ${eventTypes.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(EVENT_LABELS[t] || t)}</option>`).join('')}
+          </select>
+          <span data-act-count class="text-xs text-archive-muted"></span>
+        </div>
         <div class="border border-archive-line bg-white overflow-hidden">
           <div class="border-b border-archive-line bg-archive-paper/50 px-5 py-3 grid grid-cols-[auto_1fr_auto_auto] gap-4 text-[10px] font-black uppercase tracking-[.12em] text-archive-gold">
             <span>Event</span><span>User</span><span>Details</span><span>Time</span>
           </div>
-          ${data.map(activityRow).join('')}
+          <div data-act-rows></div>
         </div>`;
+      const digits = v => String(v || '').replace(/\D/g, '');
+      const renderActRows = () => {
+        const q  = (matrimonyList.querySelector('[data-act-search]').value || '').trim().toLowerCase();
+        const qd = digits(q);
+        const ty = matrimonyList.querySelector('[data-act-type]').value;
+        const rows = data.filter(r => {
+          if (ty && r.event_type !== ty) return false;
+          if (!q) return true;
+          const hay = `${r.user_email || ''} ${r.event_type} ${JSON.stringify(r.meta || {})}`.toLowerCase();
+          return hay.includes(q) || (qd.length >= 4 && digits(JSON.stringify(r.meta || {})).includes(qd));
+        });
+        matrimonyList.querySelector('[data-act-rows]').innerHTML = rows.map(activityRow).join('') || '<div class="p-5 text-sm text-archive-muted">No matching activity.</div>';
+        matrimonyList.querySelector('[data-act-count]').textContent = `${rows.length} of ${data.length} events`;
+      };
+      matrimonyList.querySelector('[data-act-search]').addEventListener('input', renderActRows);
+      matrimonyList.querySelector('[data-act-type]').addEventListener('change', renderActRows);
+      renderActRows();
       return;
     }
 
@@ -1946,8 +1972,17 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     let data, error;
     try {
       ({ data, error } = await withTimeout(
-        supabase.from(currentMatrimonyType).select('*').order('created_at', { ascending: false }).limit(100)
+        (currentMatrimonyType === 'matrimony_profiles'
+          ? supabase.rpc('matrimony_admin_profiles')
+          : supabase.from(currentMatrimonyType).select('*'))
+          .order('created_at', { ascending: false }).limit(100)
       ));
+      // Until the security SQL (step 1) is run the function does not exist: read the table directly
+      if (error && currentMatrimonyType === 'matrimony_profiles' && /matrimony_admin_profiles|PGRST202|schema cache/i.test(`${error.code} ${error.message}`)) {
+        ({ data, error } = await withTimeout(
+          supabase.from('matrimony_profiles').select('*').order('created_at', { ascending: false }).limit(100)
+        ));
+      }
     } catch (err) {
       matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">⏱ ${escapeHtml(err.message)} — <button type="button" onclick="location.reload()" class="font-bold text-archive-green underline">Reload</button></div>`;
       return;
