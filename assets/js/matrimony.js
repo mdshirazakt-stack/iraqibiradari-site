@@ -825,6 +825,14 @@ function renderMySubsList() {
     if (act === 'photo')  btn.addEventListener('click', () => pickPhotoFor(id));
     if (act === 'visitors') btn.addEventListener('click', () => loadDetail(id));
   });
+
+  // Fill in view / shortlist counts for each of the member's own candidate listings
+  listEl.querySelectorAll('[data-sub-stats]').forEach(async el => {
+    const { data } = await supabase.rpc('matrimony_profile_visitors', { p_id: el.dataset.subStats });
+    if (!data) return;
+    const people = (data.visitors || []).length;
+    el.textContent = `👁 ${data.views} ${data.views === 1 ? 'view' : 'views'} · ${people} ${people === 1 ? 'visitor' : 'visitors'} · ♥ ${data.shortlists} shortlisted`;
+  });
 }
 
 function subRowHtml(item) {
@@ -843,12 +851,13 @@ function subRowHtml(item) {
       ${item.photoSrc ? `<img src="${esc(item.photoSrc)}" alt="" style="width:56px;height:72px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid #e6d9b0"/>` : `<div style="width:56px;height:72px;border-radius:6px;border:1px dashed #d8c9a0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#a09080;text-align:center">No photo</div>`}
       ${!isClosed ? `<button class="abt abt-ghost" data-act="photo" data-id="${esc(item.id)}" data-kind="candidate">${item.photoSrc ? 'Change photo' : 'Add photo'}</button>` : ''}
     </div>` : ''}
+    ${item.kind === 'candidate' ? `<div data-sub-stats="${esc(item.id)}" style="font-size:12px;color:#746b5f;font-weight:700;margin:2px 0 4px"></div>` : ''}
     <div class="sub-row__name">${esc(item.title)}</div>
     <div class="sub-row__sub">${esc(item.subtitle)}</div>
     ${item.adminFeedback ? `<div class="sub-row__fb"><strong>Admin feedback:</strong> ${esc(item.adminFeedback)}</div>` : ''}
     ${item.meta && !item.adminFeedback ? `<div style="font-size:13px;color:#746b5f;margin-top:2px">${esc(item.meta)}</div>` : ''}
     <div class="sub-row__acts">
-      ${item.kind === 'candidate' && item.status === 'approved' ? `<button class="abt abt-ghost" data-act="visitors" data-id="${esc(item.id)}">Views &amp; visitors</button>` : ''}
+      ${item.kind === 'candidate' ? `<button class="abt abt-ghost" data-act="visitors" data-id="${esc(item.id)}">Views &amp; visitors</button>` : ''}
       ${!isClosed ? `
         <button class="abt abt-${isChanges?'changes':'ghost'}" data-act="edit" data-id="${esc(item.id)}" data-kind="${esc(item.kind)}">${isChanges?'Edit &amp; resubmit':'Edit'}</button>
         <button class="abt abt-warn" data-act="close" data-id="${esc(item.id)}" data-kind="${esc(item.kind)}">Close listing… ▾</button>
