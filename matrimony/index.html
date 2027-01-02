@@ -162,6 +162,49 @@ body{background:#f6efd9}
 .heart-btn--on{border-color:#c07060;background:#fde8e0}
 .heart-btn--on svg path{fill:#c07060;stroke:#c07060}
 
+/* Profile page v2 */
+.d-top{display:grid;grid-template-columns:1fr 340px;gap:32px;align-items:start}
+.d-hero{display:flex;gap:24px;align-items:flex-start}
+.d-photo{width:160px;height:200px;border-radius:10px;object-fit:cover;object-position:top;flex-shrink:0;background:#f0ead8}
+.d-photo--av{display:flex;align-items:center;justify-content:center;font-family:'Amiri',serif;font-size:52px;font-weight:700;color:#1f3a2a}
+.d-name{font-family:'Amiri',serif;font-size:34px;font-weight:700;color:#fff;line-height:1.15;margin:0}
+.d-sub{color:#e8d48a;font-weight:700;font-size:15px;margin-top:4px}
+.d-occ{color:#fff;font-weight:700;margin-top:10px}
+.d-where{color:rgba(255,255,255,.82);font-size:14px;margin-top:2px}
+.d-tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.d-tag{padding:3px 10px;border-radius:4px;font-size:12px;font-weight:700;background:#e9f5ec;color:#1a5c2a}
+.d-tag-divorced,.d-tag-separated{background:#fdf0dc;color:#7a5820}.d-tag-widowed{background:#fdeaf1;color:#6d2e44}
+.d-ver{color:#bfe8c8;font-size:12px;font-weight:700;text-decoration:none}.d-pend{color:#e8d48a;font-size:12px;font-weight:700}
+.d-btn-ghost{margin-top:16px;background:transparent;border:1.5px solid rgba(255,255,255,.5);color:#fff;font-weight:700;font-size:13px;padding:9px 16px;border-radius:7px;cursor:pointer}
+.d-btn-ghost:hover{background:rgba(255,255,255,.1)}
+.d-contact{background:#fff;border-radius:10px;padding:20px 22px}
+.d-contact h3{font-family:'Amiri',serif;font-size:20px;font-weight:700;color:#1f3a2a;margin:0 0 12px}
+.d-crow{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;padding:3px 0}
+.d-crow dt{color:#746b5f}.d-crow dd{margin:0;font-weight:700;color:#201c17}
+.d-btn-solid{width:100%;margin-top:14px;background:#1f3a2a;color:#fff;font-weight:700;font-size:14px;padding:12px;border:0;border-radius:7px;cursor:pointer}
+.d-btn-outline{width:100%;margin-top:14px;background:#fff;color:#1f3a2a;font-weight:700;font-size:14px;padding:11px;border:1.5px solid #d8cfb8;border-radius:7px;cursor:pointer}
+.d-note{font-size:11px;color:#746b5f;line-height:1.5;margin:12px 0 0}
+.d-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid #ede6d4}
+.d-stats b{display:block;font-size:22px;color:#201c17}.d-stats span{font-size:11px;color:#746b5f}
+.d-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.d-grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.d-card{background:#fff;border-radius:10px;padding:18px 20px;border:1px solid #f0e6c8}
+.d-card h3{font-family:'Amiri',serif;font-size:18px;font-weight:700;color:#1f3a2a;margin:0 0 10px}
+.d-card p{font-size:13px;line-height:1.6;color:#4a443b;margin:0}
+.d-row{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;padding:4px 0}
+.d-row dt{color:#746b5f}.d-row dd{margin:0;color:#201c17}
+.d-vh{font-family:'Amiri',serif;font-size:24px;font-weight:700;color:#1f3a2a;margin:32px 0 4px}
+.d-vnote{font-size:12px;color:#746b5f;margin:0 0 12px}
+.d-vwrap{overflow-x:auto;background:#fff;border:1px solid #f0e6c8;border-radius:10px}
+.d-vtable{width:100%;border-collapse:collapse;min-width:620px;font-size:13px}
+.d-vtable th{text-align:left;padding:10px 16px;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#8a6a2a;border-bottom:1px solid #ede6d4}
+.d-vtable td{padding:12px 16px;vertical-align:top;border-bottom:1px solid #f5efdc;line-height:1.5}
+.d-vtable tr:last-child td{border-bottom:0}
+.d-vmail{color:#746b5f;word-break:break-all}
+.d-vtable summary{cursor:pointer;color:#746b5f;font-size:11px;margin-top:3px}.d-vtable details div{font-size:11px;line-height:1.6}
+@media(max-width:860px){.d-top{grid-template-columns:1fr;gap:20px}.d-grid3{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.d-hero{gap:14px}.d-photo{width:110px;height:140px}.d-name{font-size:26px}.d-grid3,.d-grid2{grid-template-columns:1fr}}
+
 /* Browse cards v2 */
 #browse-grid.cand-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px}
 .c2{padding:20px;gap:0;border-radius:12px}
@@ -664,17 +707,17 @@ body{background:#f6efd9}
 
 <!-- ══ STAGE: detail ══════════════════════════════════════════════════════ -->
 <div data-stage="detail">
-  <div class="bg-archive-green py-10 md:py-14">
+  <div class="bg-archive-green py-8 md:py-12">
     <div class="wrap">
-      <button data-go="browse" class="mb-6 text-xs font-black uppercase tracking-[.1em] text-archive-paper/60 hover:text-archive-paper transition-colors">← Back to browse</button>
-      <div id="detail-hero-body"></div>
+      <button data-go="browse" class="mb-5 text-xs font-black uppercase tracking-[.1em] text-archive-paper/70 hover:text-archive-paper transition-colors">← Back to browse</button>
+      <div class="d-top">
+        <div id="detail-hero-body"></div>
+        <div id="detail-sidebar"></div>
+      </div>
     </div>
   </div>
-  <div class="wrap py-10">
-    <div class="grid gap-10 lg:grid-cols-[1fr_280px]">
-      <div id="detail-main"></div>
-      <aside id="detail-sidebar"></aside>
-    </div>
+  <div class="wrap py-8">
+    <div id="detail-main"></div>
   </div>
 </div>
 
@@ -763,6 +806,6 @@ body{background:#f6efd9}
 </footer>
 
 <script type="module" src="/assets/js/nav.js"></script>
-<script type="module" src="/assets/js/matrimony.js?v=20270111"></script>
+<script type="module" src="/assets/js/matrimony.js?v=20270112"></script>
 </body>
 </html>

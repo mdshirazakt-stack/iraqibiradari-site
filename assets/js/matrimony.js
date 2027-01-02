@@ -1376,64 +1376,53 @@ async function loadDetail(profileId) {
   const age      = c.dob ? Math.floor((Date.now() - new Date(c.dob).getTime()) / (365.25 * 86400000)) : null;
   const initials = c.initials || initialsOf(c.candidate_name) || (c.candidate_gender === 'Male' ? 'M' : 'F');
   const ms       = normMs(c.marital_status);
-  const badgeCls = `mbadge mbadge-${ms}`;
   const badgeTxt = cap(ms);
   const dobLabel = c.dob ? new Date(c.dob + 'T00:00:00').toLocaleDateString('en-IN', { day:'numeric', month:'long', year:'numeric' }) : '';
-
+  const isOwner  = !!(currentUser && c.user_id === currentUser.id);
+  const lives    = c.current_location || c.city || '';
+  const where    = [lives ? `Lives in ${esc(lives)}` : '', c.native_location ? `native of ${esc(c.native_location)}` : ''].filter(Boolean).join(', ');
   const heroPhoto = c.photo_path ? (await signPhotos([c.photo_path]))[c.photo_path] : '';
+  const slOn = shortlistedIds.has(c.id);
+
+  const verified = c.akt_verified
+    ? `<a href="${esc(c.akt_profile_url)}" data-audit="akt_profile_click" target="_blank" rel="noopener" class="d-ver">✓ AKT verified</a>`
+    : c.akt_profile_url ? `<span class="d-pend">⏳ AKT pending</span>` : '';
+
   if (detailHeroBody) detailHeroBody.innerHTML = `
-    <div style="display:flex;align-items:flex-start;gap:24px;flex-wrap:wrap">
+    <div class="d-hero">
       ${heroPhoto
-        ? `<img src="${esc(heroPhoto)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}" style="width:140px;height:180px;object-fit:cover;object-position:top;border-radius:8px;border:2px solid rgba(234,215,162,.5);background:#f3ead8"/>`
-        : `<div class="m-avatar m-avatar--lg">${esc(initials)}</div>`}
-      <div>
-        <h1 class="font-display text-3xl font-bold text-white">${esc(c.candidate_name || initials)}</h1>
-        <p class="mt-1 text-sm font-bold text-archive-goldSoft">${esc(c.candidate_gender || '')}${age ? `, ${age} years` : ''}</p>
-        ${c.profession ? `<p class="mt-1 text-archive-paper/80">${esc(c.profession)}</p>` : ''}
-        <div class="mt-3 flex items-center gap-3 flex-wrap">
-          <span class="${badgeCls}">${badgeTxt}</span>
-          ${c.akt_verified
-            ? `<a href="${esc(c.akt_profile_url)}" target="_blank" rel="noopener" class="akt-badge" style="text-decoration:none"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;flex-shrink:0"><path d="M2 5l2 2 4-4"/></svg>AKT Verified</a>`
-            : c.akt_profile_url
-              ? `<span class="akt-badge" style="background:#fef9ec;color:#92701a;border-color:#e8d48a">⏳ AKT Pending Verification</span>`
-              : ''}
-          ${c.current_location ? `<span class="text-sm text-archive-paper/60">${esc(c.current_location)}</span>` : ''}
-        </div>
+        ? `<img class="d-photo" src="${esc(heroPhoto)}" alt="Photo of ${esc(c.candidate_name || 'candidate')}"/>`
+        : `<div class="d-photo d-photo--av">${esc(initials)}</div>`}
+      <div class="d-hero-info">
+        <h1 class="d-name">${esc(c.candidate_name || initials)}</h1>
+        <div class="d-sub">${age ? `${age} years, ` : ''}${esc(c.candidate_gender || '')}</div>
+        ${c.profession ? `<div class="d-occ">${esc(c.profession)}</div>` : ''}
+        ${where ? `<div class="d-where">${where}</div>` : ''}
+        <div class="d-tags"><span class="d-tag d-tag-${esc(ms)}">${esc(badgeTxt)}</span>${verified}</div>
+        ${isOwner
+          ? `<button type="button" class="d-btn-ghost" data-edit-profile>Edit profile</button>`
+          : `<button type="button" class="d-btn-ghost" data-dshort="${esc(c.id)}">${slOn ? '♥ Shortlisted' : '♡ Shortlist'}</button>`}
       </div>
     </div>`;
 
-  // Build main sections
-  function detailSec(title, rows) {
-    const filtered = rows.filter(([, v]) => v);
-    if (!filtered.length) return '';
-    return `
-      <div style="border-top:1px solid #e6d9b0;padding-top:20px;margin-top:8px">
-        <h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">${title}</h3>
-        <dl>${filtered.map(([k, v]) => `<div class="detail-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      </div>`;
+  function dcard(title, rows) {
+    const f = rows.filter(([, v]) => v);
+    if (!f.length) return '';
+    return `<section class="d-card"><h3>${title}</h3><dl>${f.map(([k, v]) => `<div class="d-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`;
   }
+  const textCard = (title, txt) => txt ? `<section class="d-card"><h3>${title}</h3><p>${esc(txt)}</p></section>` : '';
 
   if (detailMain) detailMain.innerHTML = `
-    <div>
-      ${detailSec('Personal', [
-        ['Name', esc(c.candidate_name)],
-        ['Date of birth', dobLabel],
-        ['Age', age ? `${age} years` : ''],
-        ['Gender', c.candidate_gender],
-        ['Marital status', badgeTxt],
-      ])}
-      ${detailSec('Locations', [
-        ['Native place', c.native_location],
-        ['Birth place', c.birth_location],
-        ['Current place', c.current_location || c.city],
-      ])}
-      ${detailSec('Education & occupation', [
-        ['Education', c.education],
-        ['Occupation', c.profession],
-      ])}
-      ${c.family_background ? `<div style="border-top:1px solid #e6d9b0;padding-top:20px;margin-top:8px"><h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Family background</h3><p class="text-sm leading-7 text-archive-muted">${esc(c.family_background)}</p></div>` : ''}
-      ${c.expectations ? `<div style="border-top:1px solid #e6d9b0;padding-top:20px;margin-top:8px"><h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Expectations</h3><p class="text-sm leading-7 text-archive-muted">${esc(c.expectations)}</p></div>` : ''}
-    </div>`;
+    <div class="d-grid3">
+      ${dcard('Personal', [['Date of birth', dobLabel], ['Gender', esc(c.candidate_gender)], ['Marital status', esc(badgeTxt)]])}
+      ${dcard('Places', [['Lives in', esc(lives)], ['Native place', esc(c.native_location)], ['Birth place', esc(c.birth_location)]])}
+      ${dcard('Education and work', [['Education', esc(c.education)], ['Occupation', esc(c.profession)]])}
+    </div>
+    <div class="d-grid2">
+      ${textCard('Family background', c.family_background)}
+      ${textCard('Expectations', c.expectations)}
+    </div>
+    <div id="visitors-slot"></div>`;
 
   // Audit trail: who opened which profile, and the contact number that was made available
   currentAudit = { profile_id: c.id, candidate_name: c.candidate_name || null, contact_person: c.contact_person_name || null, candidate_phone: c.phone_whatsapp || null };
@@ -1441,57 +1430,66 @@ async function loadDetail(profileId) {
   currentRevealId = c.id;
   currentRevealLegacyPhone = serverAudited ? null : (c.phone_whatsapp || null);
 
-  if (currentUser && c.user_id === currentUser.id) loadVisitors(c.id);
-
-  if (detailSidebar) detailSidebar.innerHTML = `
-    <div class="border border-archive-line bg-white p-5 shadow-soft flex flex-col gap-4">
-      <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Candidate contact</p>
-      ${c.contact_person_name ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Contact person</span><strong>${esc(c.contact_person_name)}</strong></div>` : ''}
-      ${c.relationship_to_candidate ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Relationship</span>${esc(c.relationship_to_candidate)}</div>` : ''}
-      ${c.has_phone ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Mobile / WhatsApp</span><span style="font-family:monospace">${esc(c.phone_masked || '')}</span></div>` : ''}
-      ${c.akt_profile_url ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">AKT profile</span><a href="${esc(c.akt_profile_url)}" data-audit="akt_profile_click" target="_blank" class="text-archive-gold underline underline-offset-2 text-xs break-all">${esc(c.akt_profile_url)}</a></div>` : ''}
-      ${c.has_phone ? `<button type="button" data-reveal class="m-btn m-btn-primary" style="justify-content:center">Contact on WhatsApp →</button>
-      <p class="text-xs text-archive-muted" style="line-height:1.5;margin:0">For safety, profile views and contact requests are recorded. The person who posted this profile can see your name, mobile, email and places.</p>` : ''}
+  const crow = (k, v) => v ? `<div class="d-crow"><dt>${k}</dt><dd>${v}</dd></div>` : '';
+  const phoneRow = c.has_phone ? crow('Mobile', `<span style="font-family:monospace">${esc(c.phone_masked || '')}</span>`) : '';
+  if (detailSidebar) detailSidebar.innerHTML = isOwner ? `
+    <div class="d-contact">
+      <h3>Your contact details</h3>
+      <dl>${crow('Contact person', esc(c.contact_person_name))}${crow('Relationship', esc(c.relationship_to_candidate))}${phoneRow}</dl>
+      <div class="d-stats" id="d-owner-stats"><div><b>—</b><span>views</span></div><div><b>—</b><span>people</span></div><div><b>—</b><span>shortlisted</span></div></div>
+      <button type="button" class="d-btn-outline" data-see-visitors>See who visited</button>
+    </div>` : `
+    <div class="d-contact">
+      <h3>Contact the family</h3>
+      <dl>${crow('Contact person', esc(c.contact_person_name))}${crow('Relationship', esc(c.relationship_to_candidate))}${phoneRow}</dl>
+      ${c.has_phone ? `<button type="button" data-reveal class="d-btn-solid">Contact on WhatsApp</button>` : ''}
+      <p class="d-note">For safety, profile views and contact requests are recorded. The person who posted this profile can see your name, mobile, email and places.</p>
     </div>`;
+
+  if (isOwner) loadVisitors(c.id);
 }
 
 // ── Owner-only: who visited my profile ─────────────────────────────────────────
 async function loadVisitors(profileId) {
-  if (!detailMain) return;
-  const box = document.createElement('div');
+  const slot = document.getElementById('visitors-slot');
+  if (!slot) return;
+  const box = document.createElement('section');
   box.id = 'visitors-box';
-  box.style.cssText = 'border-top:1px solid #e6d9b0;padding-top:20px;margin-top:24px';
-  box.innerHTML = '<h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Who visited your profile</h3><p class="text-sm text-archive-muted">Loading…</p>';
-  detailMain.appendChild(box);
+  box.innerHTML = '<h2 class="d-vh">Who visited your profile</h2><p class="d-vnote">Loading…</p>';
+  slot.appendChild(box);
   const { data, error } = await supabase.rpc('matrimony_profile_visitors', { p_id: profileId });
   if (error || !data) { box.remove(); return; }
   const fmt = t => new Date(t).toLocaleString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
   const list = data.visitors || [];
-  const head = `<h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Who visited your profile</h3>
-    <p class="text-sm" style="margin:0 0 12px"><strong>${data.views}</strong> ${data.views === 1 ? 'view' : 'views'} · <strong>${list.length}</strong> ${list.length === 1 ? 'person' : 'people'} · <strong>${data.shortlists}</strong> shortlisted</p>
-    <p class="text-xs text-archive-muted" style="margin:0 0 14px;line-height:1.5;font-weight:700">Only you can see this. Please use these details respectfully and only to respond to genuine interest.</p>`;
-  if (!list.length) { box.innerHTML = head + '<p class="text-sm text-archive-muted">No one has viewed this profile yet.</p>'; return; }
-  const th = 'text-align:left;padding:8px 10px;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#b08840;border-bottom:1px solid #e6d9b0;white-space:nowrap';
-  const td = 'padding:10px;vertical-align:top;border-bottom:1px solid #f0e6c8;font-size:13px';
-  box.innerHTML = head + `<div style="overflow-x:auto;border:1px solid #e6d9b0;border-radius:8px;background:#fffdf7">
-    <table style="width:100%;border-collapse:collapse;min-width:760px">
-      <thead><tr>
-        <th style="${th}">Name</th><th style="${th}">Mobile</th><th style="${th}">Email</th>
-        <th style="${th}">Native place</th><th style="${th}">Current place</th>
-        <th style="${th};text-align:right">Visits</th><th style="${th}">Last visit</th>
-      </tr></thead>
-      <tbody>${list.map(v => `<tr>
-        <td style="${td};font-weight:700">${esc(v.name || 'Member')}</td>
-        <td style="${td};font-family:monospace;white-space:nowrap">${esc(v.mobile || '—')}</td>
-        <td style="${td};word-break:break-all">${esc(v.email || '—')}</td>
-        <td style="${td}">${esc(v.native_place || '—')}</td>
-        <td style="${td}">${esc(v.current_place || '—')}</td>
-        <td style="${td};text-align:right">${v.visits}</td>
-        <td style="${td};white-space:nowrap">${esc(fmt(v.last_visit))}
-          ${v.visits > 1 ? `<details style="margin-top:4px"><summary style="cursor:pointer;color:#746b5f;font-size:11px">All visits</summary><div style="font-size:11px;line-height:1.6;margin-top:3px">${(v.times || []).map(t => esc(fmt(t))).join('<br>')}</div></details>` : ''}
-        </td></tr>`).join('')}</tbody>
-    </table></div>`;
+  const stats = document.getElementById('d-owner-stats');
+  if (stats) stats.innerHTML = `<div><b>${data.views}</b><span>views</span></div><div><b>${list.length}</b><span>${list.length === 1 ? 'person' : 'people'}</span></div><div><b>${data.shortlists}</b><span>shortlisted</span></div>`;
+  const note = '<p class="d-vnote"><strong>Only you can see this. Please use these details respectfully and only to respond to genuine interest.</strong></p>';
+  if (!list.length) { box.innerHTML = '<h2 class="d-vh">Who visited your profile</h2>' + note + '<p class="d-vnote">No one has viewed this profile yet.</p>'; return; }
+  box.innerHTML = '<h2 class="d-vh">Who visited your profile</h2>' + note + `<div class="d-vwrap"><table class="d-vtable">
+    <thead><tr><th>Visitor</th><th>Contact</th><th>Places</th><th>Last visit</th></tr></thead>
+    <tbody>${list.map(v => `<tr>
+      <td><b>${esc(v.name || 'Member')}</b></td>
+      <td>${esc(v.mobile || '—')}<br><span class="d-vmail">${esc(v.email || '—')}</span></td>
+      <td>${v.current_place ? `Lives in ${esc(v.current_place)}` : '—'}${v.native_place ? `<br>Native of ${esc(v.native_place)}` : ''}</td>
+      <td>${esc(fmt(v.last_visit))}<br><span class="d-vmail">${v.visits} ${v.visits === 1 ? 'visit' : 'visits'}</span>
+        ${v.visits > 1 ? `<details><summary>All visits</summary><div>${(v.times || []).map(t => esc(fmt(t))).join('<br>')}</div></details>` : ''}</td>
+    </tr>`).join('')}</tbody></table></div>`;
 }
+
+// Hero buttons on the profile page
+document.getElementById('detail-hero-body')?.addEventListener('click', async e => {
+  const a = e.target.closest('[data-audit]');
+  if (a && currentAudit) { logActivity(a.dataset.audit, { ...currentAudit, target: a.getAttribute('href') }); return; }
+  if (e.target.closest('[data-edit-profile]')) { showStage('candidate'); return; }
+  const sh = e.target.closest('[data-dshort]');
+  if (sh) {
+    await window.__toggleShortlist(sh.dataset.dshort);
+    sh.textContent = shortlistedIds.has(sh.dataset.dshort) ? '♥ Shortlisted' : '♡ Shortlist';
+  }
+});
+detailSidebar?.addEventListener('click', e => {
+  if (e.target.closest('[data-see-visitors]')) document.getElementById('visitors-box')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 // ── Candidate photos (private bucket, signed links for signed-in members) ──────
 const PHOTO_BUCKET = 'matrimony-photos';
