@@ -2008,7 +2008,6 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
   function memberState(m) {
     if (m.is_blocked) return 'blocked';
     const st = m.akt_link_status || 'none';
-    if ((st === 'none' || st === 'rejected') && m.akt_deadline_at && Date.now() > new Date(m.akt_deadline_at).getTime()) return 'overdue';
     return st; // none | pending | accepted | rejected
   }
 
@@ -2062,7 +2061,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     matrimonyList.innerHTML = `
       ${membersNotice ? `<div class="border border-archive-gold bg-archive-paper px-4 py-3 text-sm text-archive-ink">${escapeHtml(membersNotice)}</div>` : ''}
       <div class="flex flex-wrap gap-2">
-        ${tile('all', 'All members')}${tile('none', 'No link yet')}${tile('overdue', 'Overdue (blocked)')}${tile('pending', 'Link pending review')}${tile('accepted', 'Accepted')}${tile('rejected', 'Rejected')}${tile('blocked', 'Blocked by admin')}
+        ${tile('all', 'All members')}${tile('none', 'No link yet')}${tile('pending', 'Link pending review')}${tile('accepted', 'Accepted')}${tile('rejected', 'Rejected')}${tile('blocked', 'Blocked by admin')}
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <input data-mem-search type="search" value="${escapeHtml(memberSearch)}" placeholder="Search name, email, mobile, place…" class="min-w-[260px] flex-1 border border-archive-line bg-white px-3 py-2 text-sm"/>
@@ -2081,8 +2080,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     const aktPill = { none: pill('No AKT link', 'text-slate-600 bg-slate-100'), pending: pill('AKT pending', 'text-amber-700 bg-amber-50'), accepted: pill('AKT accepted', 'text-green-700 bg-green-50'), rejected: pill('AKT rejected', 'text-red-700 bg-red-50') }[st] || '';
     const flags = (m.is_blocked ? pill('Blocked by admin', 'text-red-800 bg-red-100') : '') + (state === 'overdue' ? pill('Access paused · overdue', 'text-red-800 bg-red-100') : '');
     const hasLink = !!(m.akt_profile_url || '').trim();
-    const deadlineLine = (st === 'none' || st === 'rejected') && m.akt_deadline_at
-      ? `<span class="${state === 'overdue' ? 'text-red-700 font-bold' : ''}">Link deadline: ${escapeHtml(fmtIst(m.akt_deadline_at))} (${escapeHtml(leftText(m.akt_deadline_at))})</span>` : '';
+    const deadlineLine = '';
     const emailLine = (st === 'accepted' || st === 'rejected')
       ? (m.akt_email_sent_at ? `Email sent ${escapeHtml(fmtIst(m.akt_email_sent_at))}` : (m.akt_email_error ? `<span class="text-red-700 font-bold">Email failed: ${escapeHtml(m.akt_email_error)}</span>` : '<span class="text-amber-700 font-bold">Email not sent yet</span>')) : '';
     const btn = (action, label, cls) => `<button type="button" data-mem-action="${action}" data-uid="${escapeHtml(m.user_id)}" class="border px-3 py-2 text-xs font-black uppercase tracking-[.12em] ${cls}">${label}</button>`;

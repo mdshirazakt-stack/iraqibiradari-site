@@ -418,16 +418,13 @@ async function refreshMember() {
 }
 
 // ── AKT link gate ──────────────────────────────────────────────────────────────
-// Members have 72h from first sign-in (akt_deadline_at) to share an AKT link.
+// Sharing an AKT link is encouraged but optional. Only an admin block stops access.
 // 'pending' (submitted, awaiting admin) and 'accepted' are never blocked.
 // If the gate columns don't exist yet (migration not run) nothing is blocked.
 function accessState(m) {
   if (!m) return { blocked: false };
   if (m.is_blocked) return { blocked: true, kind: 'admin', reason: m.blocked_reason || '' };
-  const st = m.akt_link_status || 'none';
-  if ((st === 'none' || st === 'rejected') && m.akt_deadline_at && Date.now() > new Date(m.akt_deadline_at).getTime()) {
-    return { blocked: true, kind: 'akt', rejected: st === 'rejected' };
-  }
+  // Sharing an AKT link is encouraged (trust), not required: no deadline, no AKT-based block.
   return { blocked: false };
 }
 
@@ -453,7 +450,7 @@ const AKT_FORM_HTML = `
 function aktBannerHtml(m) {
   if (!m) return '';
   const st = m.akt_link_status || 'none';
-  if (st === 'accepted' || !m.akt_deadline_at && st === 'none') return '';
+  if (st === 'accepted') return '';
   const help = `<a href="https://apnonkitalash.com/" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700">Find your profile on apnonkitalash.com</a>, open it, and paste the page link here.`;
   if (st === 'pending') {
     return `<div class="akt-banner akt-banner--info"><strong>Your AKT profile link is under review.</strong> You will get an email once the admin has checked it. You can keep browsing in the meantime.</div>`;
@@ -461,11 +458,11 @@ function aktBannerHtml(m) {
   if (st === 'rejected') {
     return `<div class="akt-banner akt-banner--bad"><strong>Your AKT profile link was not accepted.</strong>
       ${m.akt_review_note ? `<br>Admin note: ${esc(m.akt_review_note)}` : ''}
-      <br>Please submit the correct link to <em>your own</em> profile within <strong>${esc(timeLeft(m.akt_deadline_at))}</strong> (by ${esc(istStamp(m.akt_deadline_at))}), or your access will be paused. ${help}
+      <br>Please submit the correct link to <em>your own</em> profile, so other families can trust your listing. ${help}
       ${AKT_FORM_HTML}</div>`;
   }
-  return `<div class="akt-banner akt-banner--warn"><strong>Share your AKT profile link.</strong>
-    Your access will be paused on <strong>${esc(istStamp(m.akt_deadline_at))}</strong> (in ${esc(timeLeft(m.akt_deadline_at))}) if we don't receive it. ${help}
+  return `<div class="akt-banner akt-banner--info"><strong>Add your AKT profile link to build trust.</strong>
+    Members with a verified Apno Ki Talash profile get a green <em>AKT Verified</em> badge and more credibility with other families. It is optional, but strongly encouraged. ${help}
     ${AKT_FORM_HTML}</div>`;
 }
 

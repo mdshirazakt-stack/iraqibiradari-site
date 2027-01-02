@@ -93,21 +93,19 @@ function buildEmail(decision: string, name: string, note: string, deadline: stri
     return { subject, html, text };
   }
 
-  const subject = 'Action needed: your AKT profile link was not accepted / आपका AKT लिंक स्वीकार नहीं हुआ';
-  const by = deadline ? ` by <strong>${escHtml(deadline)}</strong>` : ' within <strong>72 hours</strong>';
-  const byHi = deadline ? `<strong>${escHtml(deadline)}</strong> तक` : '<strong>72 घंटे</strong> के भीतर';
+  const subject = 'Your AKT profile link was not accepted / आपका AKT लिंक स्वीकार नहीं हुआ';
   const html = wrap(
     p(`Dear ${n},`) +
     p('We reviewed the <strong>Apno Ki Talash (AKT) profile link</strong> you shared, but could not accept it.') +
     noteBlock(note) +
-    p(`Please sign in and submit the correct link to <strong>your own</strong> profile on apnonkitalash.com${by}. If no valid link is received by then, your access to the matrimony section will be paused.`) +
+    p(`Sharing the link to <strong>your own</strong> profile on apnonkitalash.com builds trust with other families. You can keep using the matrimony section meanwhile; please sign in and submit the correct link when you can.`) +
     button('Sign in and update link') +
     '<hr style="border:none;border-top:1px solid #e6d9b0;margin:8px 0 22px;"/>' +
     p(`प्रिय ${n},`) +
     p('आपके द्वारा साझा किया गया <strong>अपनों की तलाश (AKT) प्रोफ़ाइल लिंक</strong> हमने जाँचा, लेकिन उसे स्वीकार नहीं किया जा सका।') +
-    p(`कृपया साइन इन करके apnonkitalash.com पर <strong>अपनी ही</strong> प्रोफ़ाइल का सही लिंक ${byHi} जमा करें। तब तक सही लिंक न मिलने पर मैट्रिमोनी सेक्शन में आपकी पहुँच रोक दी जाएगी।`),
+    p(`अपनी ही प्रोफ़ाइल का लिंक साझा करने से अन्य परिवारों का भरोसा बढ़ता है। आप मैट्रिमोनी सेक्शन का उपयोग जारी रख सकते हैं; कृपया सुविधा अनुसार साइन इन करके सही लिंक जमा करें।`),
   );
-  const text = `Dear ${name},\n\nWe reviewed the AKT profile link you shared but could not accept it.\n${note ? `\nNote: ${note}\n` : ''}\nPlease sign in and submit the correct link to your own profile on apnonkitalash.com${deadline ? ` by ${deadline}` : ' within 72 hours'}, otherwise your matrimony access will be paused.\n${SITE_URL}\n\n---\n\nप्रिय ${name},\n\nआपका AKT लिंक स्वीकार नहीं किया जा सका। कृपया अपनी प्रोफ़ाइल का सही लिंक जमा करें।`;
+  const text = `Dear ${name},\n\nWe reviewed the AKT profile link you shared but could not accept it.\n${note ? `\nNote: ${note}\n` : ''}\nPlease sign in and submit the correct link to your own profile on apnonkitalash.com when you can; it builds trust with other families. Your matrimony access is not affected.\n${SITE_URL}\n\n---\n\nप्रिय ${name},\n\nआपका AKT लिंक स्वीकार नहीं किया जा सका। कृपया अपनी प्रोफ़ाइल का सही लिंक जमा करें।`;
   return { subject, html, text };
 }
 
