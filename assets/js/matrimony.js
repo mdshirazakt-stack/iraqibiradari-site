@@ -1279,7 +1279,7 @@ function renderBrowseGrid() {
       <div class="c2-occ">${esc(c.profession || '')}</div>
       <dl class="c2-rows" style="margin-bottom:0">${rows}</dl>
       <div class="c2-foot">
-        <div class="c2-stats">${ct ? `<span title="Profile views">${eye}${Number(ct.views)}</span><span title="Shortlisted by">${heart}${Number(ct.shortlists)}</span><span title="WhatsApp contact clicks">${chat}${Number(ct.whatsapp)}</span>` : ''}</div>
+        <div class="c2-stats-wrap">${ct ? `<div class="c2-stats"><span title="Profile views">${eye}${Number(ct.views)}</span><span title="Shortlisted by">${heart}${Number(ct.shortlists)}</span><span title="WhatsApp contact clicks">${chat}${Number(ct.whatsapp)}</span></div><div class="c2-hint">views · shortlisted · contacted</div>` : ''}</div>
         <button class="heart-btn${slOn ? ' heart-btn--on' : ''}" data-sl="${esc(c.id)}"
           onclick="event.stopPropagation();window.__toggleShortlist('${esc(c.id)}')"
           title="${slOn ? 'Remove from shortlist' : 'Save to shortlist'}" type="button">${heartSvg(slOn)}</button>
