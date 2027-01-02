@@ -1462,24 +1462,28 @@ async function loadVisitors(profileId) {
   const list = data.visitors || [];
   const head = `<h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Who visited your profile</h3>
     <p class="text-sm" style="margin:0 0 12px"><strong>${data.views}</strong> ${data.views === 1 ? 'view' : 'views'} · <strong>${list.length}</strong> ${list.length === 1 ? 'person' : 'people'} · <strong>${data.shortlists}</strong> shortlisted</p>
-    <p class="text-xs text-archive-muted" style="margin:0 0 14px;line-height:1.5">Only you can see this. Please use these details respectfully and only to respond to genuine interest.</p>`;
+    <p class="text-xs text-archive-muted" style="margin:0 0 14px;line-height:1.5;font-weight:700">Only you can see this. Please use these details respectfully and only to respond to genuine interest.</p>`;
   if (!list.length) { box.innerHTML = head + '<p class="text-sm text-archive-muted">No one has viewed this profile yet.</p>'; return; }
-  box.innerHTML = head + list.map(v => `
-    <div style="border:1px solid #e6d9b0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#fffdf7">
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <strong>${esc(v.name || 'Member')}</strong>
-        <span class="text-xs text-archive-muted">${v.visits} ${v.visits === 1 ? 'visit' : 'visits'} · last ${esc(fmt(v.last_visit))}</span>
-      </div>
-      <div class="text-sm" style="margin-top:6px;line-height:1.7">
-        ${v.mobile ? `Mobile: <span style="font-family:monospace">${esc(v.mobile)}</span><br>` : ''}
-        ${v.email ? `Email: ${esc(v.email)}<br>` : ''}
-        ${v.native_place ? `Native place: ${esc(v.native_place)}<br>` : ''}
-        ${v.current_place ? `Current place: ${esc(v.current_place)}` : ''}
-      </div>
-      <details style="margin-top:6px"><summary class="text-xs text-archive-muted" style="cursor:pointer">Visit times</summary>
-        <div class="text-xs" style="margin-top:4px;line-height:1.6">${(v.times || []).map(t => esc(fmt(t))).join('<br>')}</div>
-      </details>
-    </div>`).join('');
+  const th = 'text-align:left;padding:8px 10px;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#b08840;border-bottom:1px solid #e6d9b0;white-space:nowrap';
+  const td = 'padding:10px;vertical-align:top;border-bottom:1px solid #f0e6c8;font-size:13px';
+  box.innerHTML = head + `<div style="overflow-x:auto;border:1px solid #e6d9b0;border-radius:8px;background:#fffdf7">
+    <table style="width:100%;border-collapse:collapse;min-width:760px">
+      <thead><tr>
+        <th style="${th}">Name</th><th style="${th}">Mobile</th><th style="${th}">Email</th>
+        <th style="${th}">Native place</th><th style="${th}">Current place</th>
+        <th style="${th};text-align:right">Visits</th><th style="${th}">Last visit</th>
+      </tr></thead>
+      <tbody>${list.map(v => `<tr>
+        <td style="${td};font-weight:700">${esc(v.name || 'Member')}</td>
+        <td style="${td};font-family:monospace;white-space:nowrap">${esc(v.mobile || '—')}</td>
+        <td style="${td};word-break:break-all">${esc(v.email || '—')}</td>
+        <td style="${td}">${esc(v.native_place || '—')}</td>
+        <td style="${td}">${esc(v.current_place || '—')}</td>
+        <td style="${td};text-align:right">${v.visits}</td>
+        <td style="${td};white-space:nowrap">${esc(fmt(v.last_visit))}
+          ${v.visits > 1 ? `<details style="margin-top:4px"><summary style="cursor:pointer;color:#746b5f;font-size:11px">All visits</summary><div style="font-size:11px;line-height:1.6;margin-top:3px">${(v.times || []).map(t => esc(fmt(t))).join('<br>')}</div></details>` : ''}
+        </td></tr>`).join('')}</tbody>
+    </table></div>`;
 }
 
 // ── Candidate photos (private bucket, signed links for signed-in members) ──────
