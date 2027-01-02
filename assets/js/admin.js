@@ -651,7 +651,8 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
         'matrimony', id, newStatus
       );
       setStatus(error ? error.message : `Status updated to "${newStatus}".${published ? ' — now visible in browse.' : ''}`);
-      if (!error) await renderMatrimonyList();
+      if (error) alert('Could not change the status: ' + error.message);
+      else await renderMatrimonyList();
     }
     if (btn.dataset.matrimonyAction === 'notes') {
       const notes = card.querySelector('[data-admin-notes]').value;
