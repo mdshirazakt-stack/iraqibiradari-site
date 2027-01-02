@@ -294,6 +294,7 @@ function renderPreview(pv) {
       ${t.profession ? `<div class="prev-tile__occ">${esc(t.profession)}</div>` : ''}
       ${t.current_location ? `<div class="prev-tile__loc">Lives in ${esc(t.current_location)}</div>` : ''}
       ${t.native_location  ? `<div class="prev-tile__loc">Native: ${esc(t.native_location)}</div>` : ''}
+      ${(t.views != null || t.shortlists != null) ? `<div class="prev-tile__loc" style="margin-top:6px;font-weight:700">👁 ${Number(t.views) || 0} ${Number(t.views) === 1 ? 'view' : 'views'} · ♥ ${Number(t.shortlists) || 0} shortlisted</div>` : ''}
       <div class="prev-tile__lock">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 1 1 8 0v3"/></svg>
         <span class="prev-blur">Candidate Name</span><span>Sign in</span>
@@ -822,6 +823,7 @@ function renderMySubsList() {
     if (act === 'close')  btn.addEventListener('click', () => openCloseModal(kind, id));
     if (act === 'reopen') btn.addEventListener('click', () => doReopen(kind, id));
     if (act === 'photo')  btn.addEventListener('click', () => pickPhotoFor(id));
+    if (act === 'visitors') btn.addEventListener('click', () => loadDetail(id));
   });
 }
 
@@ -846,6 +848,7 @@ function subRowHtml(item) {
     ${item.adminFeedback ? `<div class="sub-row__fb"><strong>Admin feedback:</strong> ${esc(item.adminFeedback)}</div>` : ''}
     ${item.meta && !item.adminFeedback ? `<div style="font-size:13px;color:#746b5f;margin-top:2px">${esc(item.meta)}</div>` : ''}
     <div class="sub-row__acts">
+      ${item.kind === 'candidate' && item.status === 'approved' ? `<button class="abt abt-ghost" data-act="visitors" data-id="${esc(item.id)}">Views &amp; visitors</button>` : ''}
       ${!isClosed ? `
         <button class="abt abt-${isChanges?'changes':'ghost'}" data-act="edit" data-id="${esc(item.id)}" data-kind="${esc(item.kind)}">${isChanges?'Edit &amp; resubmit':'Edit'}</button>
         <button class="abt abt-warn" data-act="close" data-id="${esc(item.id)}" data-kind="${esc(item.kind)}">Close listing… ▾</button>
@@ -1414,6 +1417,8 @@ async function loadDetail(profileId) {
   currentRevealId = c.id;
   currentRevealLegacyPhone = serverAudited ? null : (c.phone_whatsapp || null);
 
+  if (currentUser && c.user_id === currentUser.id) loadVisitors(c.id);
+
   if (detailSidebar) detailSidebar.innerHTML = `
     <div class="border border-archive-line bg-white p-5 shadow-soft flex flex-col gap-4">
       <p class="text-xs font-black uppercase tracking-[.14em] text-archive-gold">Candidate contact</p>
@@ -1422,8 +1427,42 @@ async function loadDetail(profileId) {
       ${c.has_phone ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Mobile / WhatsApp</span><span style="font-family:monospace">${esc(c.phone_masked || '')}</span></div>` : ''}
       ${c.akt_profile_url ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">AKT profile</span><a href="${esc(c.akt_profile_url)}" data-audit="akt_profile_click" target="_blank" class="text-archive-gold underline underline-offset-2 text-xs break-all">${esc(c.akt_profile_url)}</a></div>` : ''}
       ${c.has_phone ? `<button type="button" data-reveal class="m-btn m-btn-primary" style="justify-content:center">Contact on WhatsApp →</button>
-      <p class="text-xs text-archive-muted" style="line-height:1.5;margin:0">For safety, profile views and contact requests are recorded with your name and mobile number.</p>` : ''}
+      <p class="text-xs text-archive-muted" style="line-height:1.5;margin:0">For safety, profile views and contact requests are recorded. The person who posted this profile can see your name, mobile, email and places.</p>` : ''}
     </div>`;
+}
+
+// ── Owner-only: who visited my profile ─────────────────────────────────────────
+async function loadVisitors(profileId) {
+  if (!detailMain) return;
+  const box = document.createElement('div');
+  box.id = 'visitors-box';
+  box.style.cssText = 'border-top:1px solid #e6d9b0;padding-top:20px;margin-top:24px';
+  box.innerHTML = '<h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Who visited your profile</h3><p class="text-sm text-archive-muted">Loading…</p>';
+  detailMain.appendChild(box);
+  const { data, error } = await supabase.rpc('matrimony_profile_visitors', { p_id: profileId });
+  if (error || !data) { box.remove(); return; }
+  const fmt = t => new Date(t).toLocaleString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
+  const list = data.visitors || [];
+  const head = `<h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Who visited your profile</h3>
+    <p class="text-sm" style="margin:0 0 12px"><strong>${data.views}</strong> ${data.views === 1 ? 'view' : 'views'} · <strong>${list.length}</strong> ${list.length === 1 ? 'person' : 'people'} · <strong>${data.shortlists}</strong> shortlisted</p>
+    <p class="text-xs text-archive-muted" style="margin:0 0 14px;line-height:1.5">Only you can see this. Please use these details respectfully and only to respond to genuine interest.</p>`;
+  if (!list.length) { box.innerHTML = head + '<p class="text-sm text-archive-muted">No one has viewed this profile yet.</p>'; return; }
+  box.innerHTML = head + list.map(v => `
+    <div style="border:1px solid #e6d9b0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#fffdf7">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <strong>${esc(v.name || 'Member')}</strong>
+        <span class="text-xs text-archive-muted">${v.visits} ${v.visits === 1 ? 'visit' : 'visits'} · last ${esc(fmt(v.last_visit))}</span>
+      </div>
+      <div class="text-sm" style="margin-top:6px;line-height:1.7">
+        ${v.mobile ? `Mobile: <span style="font-family:monospace">${esc(v.mobile)}</span><br>` : ''}
+        ${v.email ? `Email: ${esc(v.email)}<br>` : ''}
+        ${v.native_place ? `Native place: ${esc(v.native_place)}<br>` : ''}
+        ${v.current_place ? `Current place: ${esc(v.current_place)}` : ''}
+      </div>
+      <details style="margin-top:6px"><summary class="text-xs text-archive-muted" style="cursor:pointer">Visit times</summary>
+        <div class="text-xs" style="margin-top:4px;line-height:1.6">${(v.times || []).map(t => esc(fmt(t))).join('<br>')}</div>
+      </details>
+    </div>`).join('');
 }
 
 // ── Candidate photos (private bucket, signed links for signed-in members) ──────
