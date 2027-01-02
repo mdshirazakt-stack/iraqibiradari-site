@@ -1924,7 +1924,7 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
       let data, error;
       try {
         ({ data, error } = await withTimeout(
-          supabase.from('matrimony_activity_log').select('*').order('created_at', { ascending: false }).limit(300)
+          supabase.from('matrimony_activity_log').select('*').order('created_at', { ascending: false }).limit(1500)
         ));
       } catch (err) {
         matrimonyList.innerHTML = `<div class="p-5 text-archive-muted">⏱ ${escapeHtml(err.message)} — <button type="button" onclick="location.reload()" class="font-bold text-archive-green underline">Reload</button></div>`;
@@ -1983,17 +1983,22 @@ import { ADMIN_EMAIL, ADMIN_REDIRECT_URL, createSupabaseClient, withTimeout } fr
     policy_agree:       '✅ Policy agreed',
     candidate_submit:   '📤 Candidate submitted',
     requirement_submit: '📤 Requirement submitted',
+    whatsapp_click:     '💬 WhatsApp clicked',
+    akt_profile_click:  '🔗 AKT link opened',
+    akt_link_submit:    '🔗 AKT link submitted',
+    photo_upload:       '🖼 Photo uploaded',
+    blocked_view:       '⛔ Blocked screen',
   };
 
   function activityRow(row) {
     const time    = row.created_at ? new Date(row.created_at).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}) : '—';
     const label   = EVENT_LABELS[row.event_type] || escapeHtml(row.event_type);
-    const metaBits = row.meta ? Object.entries(row.meta).map(([k,v]) => `<span class="text-archive-muted">${escapeHtml(k)}:</span> <strong class="text-archive-ink">${escapeHtml(String(v).slice(0,40))}</strong>`).join(' · ') : '';
-    const rowBg   = { policy_agree:'bg-green-50', candidate_submit:'bg-blue-50', requirement_submit:'bg-blue-50', login:'bg-archive-paper/30' }[row.event_type] || '';
+    const metaBits = row.meta ? Object.entries(row.meta).map(([k,v]) => `<span class="text-archive-muted">${escapeHtml(k)}:</span> <strong class="text-archive-ink">${escapeHtml(String(v))}</strong>`).join(' · ') : '';
+    const rowBg   = { whatsapp_click:'bg-amber-50', policy_agree:'bg-green-50', candidate_submit:'bg-blue-50', requirement_submit:'bg-blue-50', login:'bg-archive-paper/30' }[row.event_type] || '';
     return `<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 items-start px-5 py-3 border-b border-archive-line/60 text-sm ${rowBg} last:border-b-0">
       <span class="whitespace-nowrap font-bold text-archive-green">${label}</span>
       <span class="text-archive-muted truncate text-xs">${escapeHtml(row.user_email || '—')}</span>
-      <span class="text-xs text-archive-muted max-w-[220px] truncate">${metaBits}</span>
+      <span class="text-xs text-archive-muted max-w-[460px] leading-5 break-words">${metaBits}</span>
       <span class="text-[11px] text-archive-muted/70 whitespace-nowrap">${time}</span>
     </div>`;
   }

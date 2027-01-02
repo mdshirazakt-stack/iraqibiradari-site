@@ -90,7 +90,11 @@ async function logActivity(event_type, meta = {}) {
       user_id:    currentUser.id,
       user_email: currentUser.email,
       event_type,
-      meta: Object.keys(meta).length ? meta : null,
+      // Every event carries who the viewer is (name + mobile) for the audit trail
+      meta: Object.assign(
+        memberRecord ? { viewer_name: memberRecord.full_name || null, viewer_mobile: memberRecord.mobile || null } : {},
+        meta
+      ),
     });
   } catch (_) { /* never block UX */ }
 }
@@ -1258,7 +1262,7 @@ browseFilters?.addEventListener('click', e => {
   renderBrowseGrid();
 });
 
-window.__openDetail = (id) => { logActivity('profile_view', { profile_id: id }); loadDetail(id); };
+window.__openDetail = (id) => { loadDetail(id); };
 
 window.__toggleShortlist = async (profileId) => {
   const btn = browseGrid?.querySelector(`[data-sl="${profileId}"]`);
@@ -1272,15 +1276,23 @@ window.__toggleShortlist = async (profileId) => {
     btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="${nowOn?'#c07060':'none'}" stroke="${nowOn?'#c07060':'#a09080'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
   }
   if (wasOn) {
-    logActivity('shortlist_remove', { profile_id: profileId });
+    logActivity('shortlist_remove', { profile_id: profileId, candidate_name: browseData.find(x => x.id === profileId)?.candidate_name || null });
     await supabase.from('matrimony_shortlists').delete().eq('user_id', currentUser.id).eq('profile_id', profileId);
   } else {
-    logActivity('shortlist_add', { profile_id: profileId });
+    logActivity('shortlist_add', { profile_id: profileId, candidate_name: browseData.find(x => x.id === profileId)?.candidate_name || null });
     await supabase.from('matrimony_shortlists').insert({ user_id: currentUser.id, profile_id: profileId });
   }
 };
 
 // ── Detail ─────────────────────────────────────────────────────────────────────
+let currentAudit = null;
+// Clicks on contact actions in the profile sidebar are logged (WhatsApp, AKT link)
+detailSidebar?.addEventListener('click', e => {
+  const a = e.target.closest('[data-audit]');
+  if (!a || !currentAudit) return;
+  logActivity(a.dataset.audit, { ...currentAudit, target: a.getAttribute('href') });
+});
+
 async function loadDetail(profileId) {
   showStage('detail');
   if (detailHeroBody) detailHeroBody.innerHTML = `<p class="text-sm text-archive-paper/60">Loading…</p>`;
@@ -1361,6 +1373,15 @@ async function loadDetail(profileId) {
       ${c.expectations ? `<div style="border-top:1px solid #e6d9b0;padding-top:20px;margin-top:8px"><h3 class="text-xs font-black uppercase tracking-[.14em] text-archive-gold mb-3">Expectations</h3><p class="text-sm leading-7 text-archive-muted">${esc(c.expectations)}</p></div>` : ''}
     </div>`;
 
+  // Audit trail: who opened which profile, and the contact number that was made available
+  currentAudit = {
+    profile_id: c.id,
+    candidate_name: c.candidate_name || null,
+    candidate_phone: c.phone_whatsapp || null,
+    contact_person: c.contact_person_name || null,
+  };
+  logActivity('profile_view', currentAudit);
+
   const waNum  = (c.phone_whatsapp || '').replace(/\D/g, '');
   const waHref = waNum ? `https://wa.me/${waNum}` : null;
 
@@ -1370,8 +1391,8 @@ async function loadDetail(profileId) {
       ${c.contact_person_name ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Contact person</span><strong>${esc(c.contact_person_name)}</strong></div>` : ''}
       ${c.relationship_to_candidate ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Relationship</span>${esc(c.relationship_to_candidate)}</div>` : ''}
       ${c.phone_whatsapp ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">Mobile / WhatsApp</span><span style="font-family:monospace">${maskPhone(c.phone_whatsapp)}</span></div>` : ''}
-      ${c.akt_profile_url ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">AKT profile</span><a href="${esc(c.akt_profile_url)}" target="_blank" class="text-archive-gold underline underline-offset-2 text-xs break-all">${esc(c.akt_profile_url)}</a></div>` : ''}
-      ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="m-btn m-btn-primary" style="justify-content:center;text-decoration:none">Contact on WhatsApp →</a>` : ''}
+      ${c.akt_profile_url ? `<div class="text-sm"><span class="block text-xs text-archive-muted mb-0.5">AKT profile</span><a href="${esc(c.akt_profile_url)}" data-audit="akt_profile_click" target="_blank" class="text-archive-gold underline underline-offset-2 text-xs break-all">${esc(c.akt_profile_url)}</a></div>` : ''}
+      ${waHref ? `<a href="${waHref}" data-audit="whatsapp_click" target="_blank" rel="noopener" class="m-btn m-btn-primary" style="justify-content:center;text-decoration:none">Contact on WhatsApp →</a>` : ''}
     </div>`;
 }
 
