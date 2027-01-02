@@ -1194,6 +1194,13 @@ async function openBrowse() {
     }));
   }
 
+  try {
+    const { data: cts, error: ce } = await supabase.rpc('matrimony_profile_counts');
+    if (!ce && cts) {
+      const m = {}; cts.forEach(r => { m[r.profile_id] = r; });
+      browseData.forEach(c => { c.counts = m[c.id] || null; });
+    }
+  } catch (_) {}
   updateCounts();
   renderBrowseGrid();
 }
@@ -1255,7 +1262,8 @@ function renderBrowseGrid() {
         ${c.native_location  ? `<div style="font-size:12px;color:#746b5f">Native: ${esc(c.native_location)}</div>` : ''}
       </div>
       ${infoRows ? `<dl class="cand-infobox">${infoRows}</dl>` : ''}
-      <div style="margin-top:auto;padding-top:28px;font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:#b08840">View full profile →</div>
+      ${c.counts ? `<div style="margin-top:12px;font-size:12px;color:#746b5f;font-weight:700;display:flex;gap:12px;flex-wrap:wrap"><span title="Profile views">👁 ${Number(c.counts.views)}</span><span title="Shortlisted by">♥ ${Number(c.counts.shortlists)}</span><span title="WhatsApp contact clicks">💬 ${Number(c.counts.whatsapp)}</span></div>` : ''}
+      <div style="margin-top:auto;padding-top:${c.counts ? 16 : 28}px;font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:#b08840">View full profile →</div>
       <button class="heart-btn${slOn ? ' heart-btn--on' : ''}" data-sl="${esc(c.id)}"
         onclick="event.stopPropagation();window.__toggleShortlist('${esc(c.id)}')"
         title="${slOn ? 'Remove from shortlist' : 'Save to shortlist'}" type="button">
